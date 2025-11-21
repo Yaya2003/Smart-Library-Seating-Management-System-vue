@@ -76,6 +76,17 @@ export const generatedRoutes: GeneratedRoute[] = [
     }
   },
   {
+    name: 'seat-reservation',
+    path: '/seat-reservation',
+    component: 'layout.base$view.seat-reservation',
+    meta: {
+      title: 'seat-reservation',
+      icon: 'material-symbols:event-seat-outline',
+      i18nKey: 'route.seat-reservation',
+      order: 2
+    }
+  },
+  {
     name: 'manage',
     path: '/manage',
     component: 'layout.base',
@@ -83,40 +94,73 @@ export const generatedRoutes: GeneratedRoute[] = [
       title: 'manage',
       i18nKey: 'route.manage',
       icon: 'carbon:cloud-service-management',
-      order: 9,
+      order: 10,
       roles: ['R_ADMIN']
     },
     children: [
       {
-        name: 'manage_room',
-        path: '/manage/room',
-        component: 'view.manage_room',
+        name: 'manage_class',
+        path: '/manage/class',
+        redirect: {
+          name: 'manage_school_class'
+        },
         meta: {
-          title: 'manage_room',
-          icon: 'flowbite:adjustments-horizontal-solid',
-          i18nKey: 'route.manage_room'
+          hideInMenu: true,
+          title: 'manage_class',
+          i18nKey: 'route.manage_class'
         }
       },
       {
-        name: 'manage_seat',
-        path: '/manage/seat',
-        component: 'view.manage_seat',
+        name: 'manage_college',
+        path: '/manage/college',
+        redirect: {
+          name: 'manage_school_college'
+        },
         meta: {
-          title: 'manage_seat',
-          icon: 'uiw:appstore-o',
-          i18nKey: 'route.manage_seat'
+          hideInMenu: true,
+          title: 'manage_college',
+          i18nKey: 'route.manage_college'
         }
+      },
+      {
+        name: 'manage_school-manage',
+        path: '/manage/school-manage',
+        component: 'view.manage_school-manage',
+        meta: {
+          title: 'manage_school',
+          i18nKey: 'route.manage_school'
+        },
+        children: [
+          {
+            name: 'manage_school_class',
+            path: '/manage/school-manage/class',
+            component: 'view.manage_class',
+            meta: {
+              title: 'manage_class',
+              i18nKey: 'route.manage_class'
+            }
+          },
+          {
+            name: 'manage_school_college',
+            path: '/manage/school-manage/college',
+            component: 'view.manage_college',
+            meta: {
+              title: 'manage_college',
+              i18nKey: 'route.manage_college'
+            }
+          }
+        ]
       },
       {
         name: 'manage_user',
         path: '/manage/user',
-        component: 'view.manage_user',
+        redirect: {
+          name: 'manage_user_student'
+        },
         meta: {
+          hideInMenu: true,
           title: 'manage_user',
-          i18nKey: 'route.manage_user',
-          icon: 'ic:round-manage-accounts',
-          order: 1,
-          roles: ['R_ADMIN']
+          i18nKey: 'route.manage_user'
         }
       },
       {
@@ -129,21 +173,85 @@ export const generatedRoutes: GeneratedRoute[] = [
           i18nKey: 'route.manage_user-detail',
           hideInMenu: true,
           roles: ['R_ADMIN'],
-          activeMenu: 'manage_user'
+          activeMenu: 'manage_user_student'
         }
+      },
+      {
+        name: 'manage_user-manage',
+        path: '/manage/user-manage',
+        component: 'view.manage_user-manage',
+        meta: {
+          title: 'manage_user',
+          i18nKey: 'route.manage_user'
+        },
+        children: [
+          {
+            name: 'manage_user_student',
+            path: '/manage/user-manage/student',
+            component: 'view.manage_user',
+            meta: {
+              title: 'user_manage_student',
+              i18nKey: 'route.user_manage_student',
+              role: 'R_USER',
+              mode: 'student'
+            }
+          },
+          {
+            name: 'manage_user_teacher',
+            path: '/manage/user-manage/teacher',
+            component: 'view.manage_user',
+            meta: {
+              title: 'user_manage_teacher',
+              i18nKey: 'route.user_manage_teacher',
+              role: 'R_ADMIN',
+              mode: 'teacher'
+            }
+          },
+          {
+            name: 'manage_user_admin',
+            path: '/manage/user-manage/admin',
+            component: 'view.manage_user',
+            meta: {
+              title: 'user_manage_admin',
+              i18nKey: 'route.user_manage_admin',
+              role: 'R_SUPER',
+              mode: 'admin'
+            }
+          }
+        ]
+      },
+      {
+        name: 'manage_library',
+        path: '/manage/library',
+        component: 'view.manage_school-manage',
+        meta: {
+          title: 'library_manage',
+          i18nKey: 'route.library_manage'
+        },
+        children: [
+          {
+            name: 'manage_room',
+            path: '/manage/library/room',
+            component: 'view.manage_room',
+            meta: {
+              title: 'manage_room',
+              icon: 'flowbite:adjustments-horizontal-solid',
+              i18nKey: 'route.manage_room'
+            }
+          },
+          {
+            name: 'manage_seat',
+            path: '/manage/library/seat',
+            component: 'view.manage_seat',
+            meta: {
+              title: 'manage_seat',
+              icon: 'uiw:appstore-o',
+              i18nKey: 'route.manage_seat'
+            }
+          }
+        ]
       }
     ]
-  },
-  {
-    name: 'seat-reservation',
-    path: '/seat-reservation',
-    component: 'layout.base$view.seat-reservation',
-    meta: {
-      title: 'seat-reservation',
-      icon: 'material-symbols:event-seat-outline',
-      i18nKey: 'route.seat-reservation',
-      order: 2
-    }
   },
   {
     name: 'user-center',
@@ -152,7 +260,8 @@ export const generatedRoutes: GeneratedRoute[] = [
     meta: {
       title: 'user-center',
       i18nKey: 'route.user-center',
-      hideInMenu: true
+      hideInMenu: true,
+      order: 11,
     }
   }
 ];

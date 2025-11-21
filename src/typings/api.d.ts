@@ -145,20 +145,65 @@ declare namespace Api {
       faceInfo: number | null;
 
       className: string | string[];
+      classId?: number | null;
       department: string | string[];
+      collegeId?: number | null;
     }>;
 
     /** user search params */
-    type UserSearchParams = Partial<
+    type UserSearchParamsBase = Partial<
       Pick<
         Api.SystemManage.User,
-        'userId' | 'userName' | 'gender' | 'phone' | 'email' | 'className' | 'department' | 'state'
+        | 'userId'
+        | 'userName'
+        | 'gender'
+        | 'phone'
+        | 'email'
+        | 'className'
+        | 'department'
+        | 'state'
+        | 'collegeId'
+        | 'classId'
+        | 'roles'
       > &
         Common.CommonSearchParams
     >;
 
+    type UserSearchParams = UserSearchParamsBase & {
+      /** filter by single role */
+      role?: string;
+    };
+    >;
+
     /** user list */
     type UserList = Common.PaginatingQueryRecord<User>;
+
+    type College = {
+      collegeId: number;
+      collegeName: string;
+      collegeCode?: string | null;
+      remark?: string | null;
+      createAt?: string;
+      updateAt?: string;
+    };
+
+    type CollegeSearchParams = Partial<Pick<College, 'collegeName'> & Common.CommonSearchParams>;
+
+    type CollegeList = Common.PaginatingQueryRecord<College>;
+
+    type ClassInfo = {
+      classId: number;
+      className: string;
+      collegeId: number;
+      grade?: string | null;
+      remark?: string | null;
+      createAt?: string;
+      updateAt?: string;
+    };
+
+    type ClassSearchParams = Partial<Pick<ClassInfo, 'className' | 'collegeId'> & Common.CommonSearchParams>;
+
+    type ClassList = Common.PaginatingQueryRecord<ClassInfo>;
 
     /**
      * menu type

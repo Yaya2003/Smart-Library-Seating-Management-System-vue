@@ -3,7 +3,8 @@
 import { ref } from 'vue';
 import { useAuthStore } from '@/store/modules/auth';
 import { useCaptcha } from '@/hooks/business/captcha';
-import { registerUser } from '@/service/api';
+import { REG_EMAIL, REG_PHONE } from '@/constants/reg';
+import { updateProfile } from '@/service/api';
 import RegisterFace from './modules/register-face.vue';
 
 const authStore = useAuthStore();
@@ -24,7 +25,29 @@ const rolesMap = {
 };
 
 const saveUserInfo = async () => {
-  await registerUser(userInfo.value);
+  const email = userInfo.value.email?.trim() || '';
+  const phone = userInfo.value.phone?.trim() || '';
+
+  if (email && !REG_EMAIL.test(email)) {
+    window.$message?.error('请输入正确的邮箱');
+    return;
+  }
+
+  if (phone && !REG_PHONE.test(phone)) {
+    window.$message?.error('请输入正确的手机号');
+    return;
+  }
+
+  const payload = {
+    userName: userInfo.value.userName,
+    email,
+    phone,
+    className: userInfo.value.className,
+    department: userInfo.value.department,
+    gender: userInfo.value.gender,
+    age: userInfo.value.age
+  };
+  await updateProfile(payload);
   window.$message?.success('修改个人信息成功');
 };
 
@@ -38,6 +61,11 @@ const flagCancel = () => {
   console.log('cancel');
 };
 
+const onRegisterSuccess = () => {
+  userInfo.value.faceInfo = 1;
+  flag.value = false;
+};
+
 const registerFaceInfo = () => {
   flag.value = true;
 };
@@ -46,7 +74,7 @@ const registerFaceInfo = () => {
 <template>
   <div class="min-h-500px flex-col-stretch gap-16px overflow-hidden lt-sm:overflow-auto">
     <AModal v-model:open="flag" style="width: 1000px" title="注册人脸信息" @ok="flagOk" @cancel="flagCancel">
-      <RegisterFace></RegisterFace>
+      <RegisterFace :active="flag" @success="onRegisterSuccess" />
     </AModal>
     <ACard title="学生中心" :loading="loading">
       <!-- 学生信息展示 -->

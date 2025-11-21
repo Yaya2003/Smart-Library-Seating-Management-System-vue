@@ -8,6 +8,14 @@ export function registerUser(user: any) {
   });
 }
 
+export function saveOrUpdateUser(user: any) {
+  return request<boolean>({
+    url: '/auth/saveOrUpdateUser',
+    method: 'post',
+    data: user
+  });
+}
+
 export function deleteUser(userId: number) {
   return request<Api.Auth.LoginToken>({
     url: `/auth/deleteUser/${userId}`,
@@ -28,6 +36,14 @@ export function addFaceInfo() {
   return request<Api.Auth.LoginToken>({
     url: '/auth/addFaceInfo',
     method: 'post'
+  });
+}
+
+export function updateProfile(data: any) {
+  return request<boolean>({
+    url: '/auth/profile',
+    method: 'post',
+    data
   });
 }
 
@@ -57,11 +73,30 @@ export function fetchLogin(userId: number, userName: string, password: string) {
   });
 }
 
+export function fetchLoginByEmailCode(email: string, code: string) {
+  return request<Api.Auth.LoginToken>({
+    url: '/auth/loginByEmailCode',
+    method: 'post',
+    data: {
+      email,
+      code
+    }
+  });
+}
+
 export function fetchLoginByUserId(userId: number) {
   return request<Api.Auth.LoginToken>({
     url: '/auth/loginByUserId',
     method: 'get',
     params: { userId }
+  });
+}
+
+export function sendEmailCode(email: string) {
+  return request<boolean>({
+    url: '/auth/sendEmailCode',
+    method: 'post',
+    params: { email }
   });
 }
 

@@ -182,10 +182,15 @@ const routeMap: RouteMap = {
   "iframe-page": "/iframe-page/:url",
   "login": "/login/:module(pwd-login|code-login|register|reset-pwd|bind-wechat)?",
   "manage": "/manage",
-  "manage_room": "/manage/room",
-  "manage_seat": "/manage/seat",
+  "manage_class": "/manage/class",
+  "manage_college": "/manage/college",
+  "manage_room": "/manage/library/room",
+  "manage_school-manage": "/manage/school-manage",
+  "manage_seat": "/manage/library/seat",
   "manage_user": "/manage/user",
   "manage_user-detail": "/manage/user-detail/:id",
+  "manage_user-manage": "/manage/user-manage",
+  "manage_library": "/manage/library",
   "seat-reservation": "/seat-reservation",
   "user-center": "/user-center"
 };

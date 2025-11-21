@@ -1,13 +1,21 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
+import type { SelectProps } from 'ant-design-vue';
 import { $t } from '@/locales';
 import { useAntdForm, useFormRules } from '@/hooks/common/form';
 import { userGenderOptions } from '@/constants/business';
 import { translateOptions } from '@/utils/common';
+import { fetchClassList, fetchCollegeList } from '@/service/api';
 
 defineOptions({
   name: 'UserSearch'
 });
+
+type Mode = 'student' | 'teacher' | 'admin';
+
+const props = defineProps<{
+  mode: Mode;
+}>();
 
 interface Emits {
   (e: 'reset'): void;
@@ -42,20 +50,135 @@ async function search() {
   emit('search');
 }
 
-const stateOptions = ref<any>([
+const stateOptions = ref([
   { label: '可用', value: '1' },
   { label: '禁用', value: '2' }
 ]);
 
-const classNameOptions = ref<any>([
-  { label: '智能科学与技术', value: '智能科学与技术' },
-  { label: '计算机科学与技术', value: '计算机科学与技术' }
-]);
+const collegeOptions = ref<SelectProps['options']>([]);
+const classOptions = ref<SelectProps['options']>([]);
+const collegeLoading = ref(false);
+const classLoading = ref(false);
 
-const departmentOptions = ref<any>([
-  { label: '信息与智能工程学院', value: '信息与智能工程学院' },
-  { label: '艺术学院', value: '艺术学院' }
-]);
+async function loadCollegeOptions(keyword = '') {
+  collegeLoading.value = true;
+  try {
+    const res = await fetchCollegeList({ current: 1, size: 10, collegeName: keyword || undefined });
+    const records = Array.isArray(res?.records)
+      ? res.records
+      : Array.isArray((res as any)?.data?.records)
+        ? (res as any).data.records
+        : [];
+    collegeOptions.value = (records || []).map(college => ({ label: college.collegeName, value: college.collegeId }));
+  } finally {
+    collegeLoading.value = false;
+  }
+}
+
+async function loadClassOptions(keyword = '') {
+  if (!model.collegeId) {
+    classOptions.value = [];
+    return;
+  }
+  classLoading.value = true;
+  try {
+    const res = await fetchClassList({
+      current: 1,
+      size: 10,
+      collegeId: model.collegeId,
+      className: keyword || undefined
+    });
+    const records = Array.isArray(res?.records)
+      ? res.records
+      : Array.isArray((res as any)?.data?.records)
+        ? (res as any).data.records
+        : [];
+    classOptions.value = (records || []).map(item => ({ label: item.className, value: item.classId }));
+  } finally {
+    classLoading.value = false;
+  }
+}
+
+function handleCollegeChange(value: number | undefined, option: any) {
+  model.collegeId = value;
+  if (!value) {
+    model.department = undefined;
+    return;
+  }
+  model.department = option?.label;
+}
+
+function handleCollegeClear() {
+  model.department = undefined;
+  model.collegeId = undefined;
+}
+
+function handleCollegeOpen(open: boolean) {
+  if (open && !collegeOptions.value?.length) {
+    loadCollegeOptions();
+  }
+}
+
+function handleClassSearch(keyword: string) {
+  if (model.collegeId == null) {
+    window.$message?.warning('请选择学院后再搜索班级');
+    classOptions.value = [];
+    return;
+  }
+  loadClassOptions(keyword);
+}
+
+function handleClassChange(value: number | undefined, option: any) {
+  model.classId = value;
+  if (!value) {
+    model.className = undefined;
+    return;
+  }
+  model.className = option?.label;
+}
+
+function handleClassOpen(open: boolean) {
+  if (!open) return;
+  if (model.collegeId == null) {
+    window.$message?.warning('请选择学院后再选择班级');
+    return;
+  }
+  loadClassOptions();
+}
+
+watch(
+  () => model.collegeId,
+  newVal => {
+    if (!newVal) {
+      model.className = undefined;
+      model.classId = undefined;
+      classOptions.value = [];
+    } else {
+      loadClassOptions();
+    }
+  }
+);
+
+const idLabel = computed(() => {
+  if (props.mode === 'teacher') return '工号';
+  if (props.mode === 'admin') return 'ID卡';
+  return '学号';
+});
+
+const nameLabel = computed(() => {
+  if (props.mode === 'admin') return '管理员名';
+  if (props.mode === 'teacher') return '老师名';
+  return $t('page.manage.user.userName');
+});
+
+const statusLabel = computed(() => {
+  if (props.mode === 'admin') return '管理员状态';
+  if (props.mode === 'teacher') return '老师状态';
+  return $t('page.manage.user.userStatus');
+});
+
+const showDepartment = computed(() => props.mode !== 'admin');
+const showClass = computed(() => props.mode === 'student');
 </script>
 
 <template>
@@ -71,13 +194,13 @@ const departmentOptions = ref<any>([
     >
       <ARow :gutter="[16, 16]" wrap>
         <ACol :span="24" :md="12" :lg="6">
-          <AFormItem label="学号" name="userId" class="m-0">
-            <AInput v-model:value="model.userId" placeholder="请输入学号" />
+          <AFormItem :label="idLabel" name="userId" class="m-0">
+            <AInput v-model:value="model.userId" :placeholder="`请输入${idLabel}`" />
           </AFormItem>
         </ACol>
         <ACol :span="24" :md="12" :lg="6">
-          <AFormItem :label="$t('page.manage.user.userName')" name="userName" class="m-0">
-            <AInput v-model:value="model.userName" :placeholder="$t('page.manage.user.form.userName')" />
+          <AFormItem :label="nameLabel" name="userName" class="m-0">
+            <AInput v-model:value="model.userName" :placeholder="`请输入${nameLabel}`" />
           </AFormItem>
         </ACol>
         <ACol :span="24" :md="12" :lg="6">
@@ -86,27 +209,53 @@ const departmentOptions = ref<any>([
               v-model:value="model.gender"
               :placeholder="$t('page.manage.user.form.userGender')"
               :options="translateOptions(userGenderOptions)"
-              clearable
+              allowClear
+            />
+          </AFormItem>
+        </ACol>
+        <ACol v-if="showDepartment" :span="24" :md="12" :lg="6">
+          <AFormItem label="学院" name="collegeId" class="m-0">
+            <ASelect
+              v-model:value="model.collegeId"
+              show-search
+              :filter-option="false"
+              allowClear
+              option-label-prop="label"
+              :options="collegeOptions"
+              :loading="collegeLoading"
+              placeholder="输入学院名称搜索"
+              @search="loadCollegeOptions"
+              @dropdownVisibleChange="handleCollegeOpen"
+              @change="handleCollegeChange"
+              @clear="handleCollegeClear"
+            />
+          </AFormItem>
+        </ACol>
+        <ACol v-if="showClass" :span="24" :md="12" :lg="6">
+          <AFormItem label="班级" name="classId" class="m-0">
+            <ASelect
+              v-model:value="model.classId"
+              show-search
+              :filter-option="false"
+              allowClear
+              option-label-prop="label"
+              :options="classOptions"
+              :loading="classLoading"
+              :not-found-content="model.collegeId ? '暂无相关班级' : '请选择学院后再搜索班级'"
+              placeholder="输入班级名称搜索"
+              @search="handleClassSearch"
+              @dropdownVisibleChange="handleClassOpen"
+              @change="handleClassChange"
             />
           </AFormItem>
         </ACol>
         <ACol :span="24" :md="12" :lg="6">
-          <AFormItem label="学院" name="department" class="m-0">
-            <ASelect v-model:value="model.department" placeholder="请选择学院" :options="departmentOptions" clearable />
-          </AFormItem>
-        </ACol>
-        <ACol :span="24" :md="12" :lg="6">
-          <AFormItem label="班级" name="className" class="m-0">
-            <ASelect v-model:value="model.className" placeholder="请选择班级" :options="classNameOptions" clearable />
-          </AFormItem>
-        </ACol>
-        <ACol :span="24" :md="12" :lg="6">
-          <AFormItem :label="$t('page.manage.user.userStatus')" name="state" class="m-0">
+          <AFormItem :label="statusLabel" name="state" class="m-0">
             <ASelect
               v-model:value="model.state"
               :placeholder="$t('page.manage.user.form.userStatus')"
               :options="stateOptions"
-              clearable
+              allowClear
             />
           </AFormItem>
         </ACol>

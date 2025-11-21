@@ -4,6 +4,7 @@ import { $t } from '@/locales';
 import { useRouterPush } from '@/hooks/common/router';
 import { useAntdForm, useFormRules } from '@/hooks/common/form';
 import { useCaptcha } from '@/hooks/business/captcha';
+import { useAuthStore } from '@/store/modules/auth';
 
 defineOptions({
   name: 'CodeLogin'
@@ -12,14 +13,15 @@ defineOptions({
 const { toggleLoginModule } = useRouterPush();
 const { formRef, validate } = useAntdForm();
 const { label, isCounting, loading, getCaptcha } = useCaptcha();
+const authStore = useAuthStore();
 
 interface FormModel {
-  phone: string;
+  email: string;
   code: string;
 }
 
 const model: FormModel = reactive({
-  phone: '',
+  email: '',
   code: ''
 });
 
@@ -27,27 +29,26 @@ const rules = computed<Record<keyof FormModel, App.Global.FormRule[]>>(() => {
   const { formRules } = useFormRules();
 
   return {
-    phone: formRules.phone,
+    email: formRules.email,
     code: formRules.code
   };
 });
 
 async function handleSubmit() {
   await validate();
-  // request
-  window.$message?.success($t('page.login.common.validateSuccess'));
+  await authStore.loginByEmailCode(model.email, model.code);
 }
 </script>
 
 <template>
   <AForm ref="formRef" :model="model" :rules="rules" @keyup.enter="handleSubmit">
-    <AFormItem name="phone">
-      <AInput v-model:value="model.phone" size="large" :placeholder="$t('page.login.common.phonePlaceholder')" />
+    <AFormItem name="email">
+      <AInput v-model:value="model.email" size="large" :placeholder="$t('page.login.common.emailPlaceholder')" />
     </AFormItem>
     <AFormItem name="code">
       <div class="w-full flex-y-center gap-16px">
         <AInput v-model:value="model.code" size="large" :placeholder="$t('page.login.common.codePlaceholder')" />
-        <AButton size="large" :disabled="isCounting" :loading="loading" @click="getCaptcha(model.phone)">
+        <AButton size="large" :disabled="isCounting" :loading="loading" @click="getCaptcha(model.email)">
           {{ label }}
         </AButton>
       </div>
