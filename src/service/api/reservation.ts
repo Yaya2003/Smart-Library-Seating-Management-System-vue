@@ -45,6 +45,14 @@ export function checkinReservation(data: { reservationId: number; seatId: number
   });
 }
 
+export function scanCheckin(data: { seatId: number; qrToken: string }) {
+  return request<any>({
+    url: '/reservation/scanCheckin',
+    method: 'post',
+    data
+  });
+}
+
 export function getViolationCount() {
   return request<any>({
     url: '/reservation/violationCount',
