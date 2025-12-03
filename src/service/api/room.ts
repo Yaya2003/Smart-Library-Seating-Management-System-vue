@@ -45,3 +45,10 @@ export function getRoomsByReservation(params: any) {
     params
   });
 }
+
+export function getAllRooms() {
+  return request<any>({
+    url: '/room/getAllRooms',
+    method: 'get'
+  });
+}

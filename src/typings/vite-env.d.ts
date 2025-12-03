@@ -72,6 +72,22 @@ declare namespace Env {
      */
     readonly VITE_HTTP_PROXY?: CommonType.YesOrNo;
     /**
+     * Whether to enable https in development
+     *
+     * Only valid in the development environment
+     */
+    readonly VITE_DEV_HTTPS?: CommonType.YesOrNo;
+    /** Custom https key path when https is enabled */
+    readonly VITE_DEV_HTTPS_KEY?: string;
+    /** Custom https cert path when https is enabled */
+    readonly VITE_DEV_HTTPS_CERT?: string;
+    /** Face recognition websocket target, e.g. http://127.0.0.1:8000 */
+    readonly VITE_FACE_WS_TARGET?: string;
+    /** Face recognition http target, e.g. http://127.0.0.1:8000 */
+    readonly VITE_FACE_API_TARGET?: string;
+    /** Face recognition http base url override, default /proxy-face-api */
+    readonly VITE_FACE_API_URL?: string;
+    /**
      * The auth route mode
      *
      * - Static: the auth routes is generated in front-end

@@ -1,185 +1,476 @@
 <script lang="ts" setup>
 import type { SelectProps } from 'ant-design-vue';
-import type { SelectValue } from 'ant-design-vue/es/select';
-import { ref } from 'vue';
-import type { Dayjs } from 'dayjs';
-import dayjs from 'dayjs';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import dayjs, { Dayjs } from 'dayjs';
+import { message, Modal, Tag } from 'ant-design-vue';
 import { getFloors, getRoomsByReservation } from '@/service/api/room';
-import { deleteReservation, saveReservation } from '@/service/api/reservation';
+import { listSeats } from '@/service/api/seat';
+import {
+  batchSaveReservationAdmin,
+  getActiveReservationCount,
+  getViolationCount,
+  saveReservation,
+  getReservationList
+} from '@/service/api/reservation';
+import { useAuthStore } from '@/store/modules/auth';
 
 defineOptions({
   name: 'SeatArea'
 });
-
-const floorValue = ref();
-const roomValue = ref();
-
-const roomId = ref<number>();
-
-const floorOptions = ref<SelectProps['options']>([]);
+const myReservedSeatIds = ref<Set<number>>(new Set());
+const floors = ref<number[]>([]);
+const floorValue = ref<number>();
+const rooms = ref<any[]>([]);
 const roomOptions = ref<SelectProps['options']>([]);
-
-const rows = ref();
-const cols = ref();
-
-const date = ref<Dayjs>(dayjs());
-const time = ref<string>('上午');
-
-// 存储表格数据，-1为默认的空白状态
+const selectedRoomId = ref<number>();
 const tableData = ref<number[][]>([]);
+const seats = ref<any[]>([]);
+const selectedSeats = ref<any[]>([]);
+const date = ref<Dayjs>(dayjs());
+const seatLoading = ref(false);
+const timeSlot = ref('MORNING');
+const activeCount = ref(0);
+const violationCount = ref(0);
+const authStore = useAuthStore();
+const myUserId = computed(() => Number(authStore.userInfo.userId || 0));
+const isAdminUser = computed(() => {
+  const roles: string[] = (authStore.userInfo.roles || []) as string[];
+  return roles.includes('R_ADMIN') || roles.includes('R_TEACHER') || roles.includes('R_SUPER');
+});
+const socket = ref<WebSocket | null>(null);
+const reconnectTimer = ref<number>();
+const wsBase = resolveWsBase();
+const dateKey = computed(() => date.value.format('YYYY-MM-DD'));
 
-getFloors().then(res => {
-  if (res.data.length === 0) {
+const timeSlotOptions = [
+  { label: '上午 08:00-12:00', value: 'MORNING', end: '12:00' },
+  { label: '下午 12:30-17:30', value: 'AFTERNOON', end: '17:30' },
+  { label: '晚上 18:00-22:00', value: 'EVENING', end: '22:00' }
+];
+
+function resolveWsBase() {
+  // When page is HTTPS, force same-origin WSS to avoid mixed-content blocking.
+  const pageOrigin = window.location.origin;
+  const isDev = import.meta.env.DEV;
+
+  // 开发环境：走同源代理路径，Vite 代理会把 /proxy-default/ws/** 转给后端，保持 WSS 同源，避免混合内容
+  if (isDev) {
+    const protocol = pageOrigin.startsWith('https') ? 'wss' : 'ws';
+    return `${pageOrigin.replace(/^https?/, protocol)}/proxy-default/ws/reservation`;
+  }
+
+  // 非开发：按后端基地址推导
+  const rawBase = (import.meta.env.VITE_SERVICE_BASE_URL as string) || '';
+  const base = rawBase.startsWith('http') ? rawBase : `${pageOrigin}${rawBase || ''}`;
+  const protocol = base.startsWith('https') ? 'wss' : 'ws';
+  return `${base.replace(/^https?/, protocol).replace(/\/$/, '')}/ws/reservation`;
+}
+
+const disabledDate = (current: Dayjs) => {
+  const today = dayjs().startOf('day');
+  const target = current.startOf('day');
+  return target.isBefore(today) || target.isAfter(today.add(7, 'day'));
+};
+
+const needChangePassword = computed(() => authStore.userInfo.defaultPassword === true);
+const needRegisterFace = computed(() => authStore.userInfo.faceInfo !== 1);
+
+const canReserve = computed(() => {
+  if (isAdminUser.value) return true;
+  return !needChangePassword.value && !needRegisterFace.value && activeCount.value === 0;
+});
+const availableTimeOptions = computed(() => {
+  const today = dayjs().startOf('day');
+  const isToday = date.value.startOf('day').isSame(today);
+  const now = dayjs();
+  return timeSlotOptions.map(opt => {
+    const [h, m] = opt.end.split(':').map(n => Number(n));
+    const endTime = today.add(h, 'hour').add(m, 'minute');
+    const disabled = isToday && now.isAfter(endTime);
+    return { ...opt, disabled };
+  });
+});
+
+function updateDefaultTimeSlot() {
+  const available = availableTimeOptions.value;
+  const first = available.find(item => !item.disabled) || available[available.length - 1];
+  if (first && timeSlot.value !== first.value) {
+    timeSlot.value = first.value;
+  }
+}
+
+async function reloadRoomsAndSeats() {
+  seatLoading.value = true;
+  try {
+    await loadRooms();
+    await loadSeats();
+  } finally {
+    seatLoading.value = false;
+  }
+}
+
+async function loadFloorsAndRooms() {
+  const res = await getFloors();
+  floors.value = res.data || [];
+  floorValue.value = floors.value[0];
+  await reloadRoomsAndSeats();
+}
+
+function parseSeatInfo(seatInfo: any): number[][] {
+  try {
+    return typeof seatInfo === 'string' ? JSON.parse(seatInfo) : seatInfo || [];
+  } catch (error) {
+    return [];
+  }
+}
+
+
+
+async function loadRooms() {
+  const res = await getRoomsByReservation({
+    floor: floorValue.value,
+    date: dateKey.value,
+    time: timeSlot.value
+  });
+
+  rooms.value = res.data || [];
+  roomOptions.value = rooms.value.map((r: any) => ({ label: r.roomName, value: r.roomId }));
+
+  if (rooms.value.length > 0) {
+    if (!selectedRoomId.value || !rooms.value.find(r => r.roomId === selectedRoomId.value)) {
+      selectedRoomId.value = rooms.value[0].roomId;
+    }
+
+    const currentRoom = rooms.value.find(r => r.roomId === selectedRoomId.value);
+    tableData.value = currentRoom ? parseSeatInfo(currentRoom.seatInfo) : [];
+  } else {
+    selectedRoomId.value = undefined;
+    tableData.value = [];
+    closeSocket();
+    return;
+  }
+}
+
+
+
+async function loadSeats() {
+  if (!selectedRoomId.value) return;
+  const res = await listSeats({ roomId: selectedRoomId.value });
+  seats.value = res.data || [];
+  await syncMyReservedSeats();
+}
+
+async function syncMyReservedSeats() {
+  const res = await getReservationList();
+  const list = res.data || [];
+
+  const idSet = myReservedSeatIds.value;
+  idSet.clear();
+
+  const currentDate = dateKey.value;
+  const slot = timeSlot.value;
+
+  list.forEach((item: any) => {
+    const status = item.status;
+    const seatId = item.seatId;
+    if (
+      seatId &&
+      (status === 'PENDING' || status === 'CHECKED_IN') &&
+      item.date === currentDate &&
+      item.timeSlot === slot
+    ) {
+      idSet.add(Number(seatId));
+    }
+  });
+
+  if (!tableData.value.length || !seats.value.length || !idSet.size) return;
+
+  tableData.value = tableData.value.map((row, ri) =>
+    row.map((cell, ci) => {
+      const seat = seats.value.find(s => s.rowNo === ri && s.colNo === ci);
+      if (!seat) return cell;
+      return idSet.has(seat.id) ? 3 : cell;
+    })
+  );
+}
+
+async function loadActive() {
+  const res = await getActiveReservationCount();
+  activeCount.value = res.data || 0;
+}
+
+async function loadViolation() {
+  const res = await getViolationCount();
+  violationCount.value = res.data || 0;
+}
+
+function closeSocket() {
+  if (reconnectTimer.value) {
+    window.clearTimeout(reconnectTimer.value);
+    reconnectTimer.value = undefined;
+  }
+  if (socket.value) {
+    socket.value.onclose = null;
+    socket.value.onerror = null;
+    socket.value.onmessage = null;
+    socket.value.close();
+    socket.value = null;
+  }
+}
+
+function connectSeatSocket() {
+  if (!selectedRoomId.value) {
+    closeSocket();
+    return;
+  }
+  closeSocket();
+  const url = `${wsBase}?roomId=${selectedRoomId.value}&date=${dateKey.value}&timeSlot=${timeSlot.value}`;
+  const ws = new WebSocket(url);
+  ws.onmessage = event => {
+    try {
+      const payload = JSON.parse(event.data);
+      if (payload?.type === 'seatStatus') {
+        applySeatStatus(payload);
+      }
+    } catch (error) {
+      console.warn('Failed to parse seat websocket message', error);
+    }
+  };
+  ws.onclose = () => {
+    socket.value = null;
+    if (!reconnectTimer.value) {
+      reconnectTimer.value = window.setTimeout(() => {
+        reconnectTimer.value = undefined;
+        connectSeatSocket();
+      }, 2000);
+    }
+  };
+  ws.onerror = () => {
+    ws.close();
+  };
+  socket.value = ws;
+}
+
+function seatByPos(rowIndex: number, colIndex: number) {
+  return seats.value.find((s: any) => s.rowNo === rowIndex && s.colNo === colIndex);
+}
+
+function applySeatStatus(payload: any) {
+  if (!payload || Number(payload.roomId) !== Number(selectedRoomId.value)) return;
+  if (payload.date !== dateKey.value || payload.timeSlot !== timeSlot.value) return;
+
+  const row = Number(payload.row);
+  const column = Number(payload.column);
+  if (Number.isNaN(row) || Number.isNaN(column) || !tableData.value[row]) return;
+
+  const seat = seatByPos(row, column);
+  if (!seat) return;
+
+  const seatId = seat.id;
+  const isMineWS = myUserId.value > 0 && Number(payload.userId) === myUserId.value;
+  const isOccupied = payload.status === 'PENDING' || payload.status === 'CHECKED_IN';
+
+  // ==================================================
+  // 🚫 核心逻辑：本地记录的“我的预约”永远不能被 WS 覆盖
+  // ==================================================
+  // if (myReservedSeatIds.value.has(seatId)) {
+  //   tableData.value[row][column] = 3; // 保持“我的预约”
+  //   return;
+  // }
+
+  // ========= 正常 seat 状态同步 =========
+  const nextValue = isOccupied ? (isMineWS ? 3 : 1) : 0;
+
+  tableData.value = tableData.value.map((r, ri) =>
+    r.map((cell, ci) => (ri === row && ci === column ? nextValue : cell))
+  );
+
+  // 被别人占用，清除本地选中
+  const idx = selectedSeats.value.findIndex(s => s.id === seat.id);
+  if (isOccupied && idx >= 0 && !isMineWS) {
+    selectedSeats.value.splice(idx, 1);
+  }
+
+  // WS 推送自己 → 本地同步记录（双保险）
+  if (isMineWS) {
+    myReservedSeatIds.value.add(seatId);
+  }
+}
+
+
+
+
+function getIcon(status: number) {
+  if (status === -1) return '';
+  if (status === 0) return '🪑';
+  if (status === 1) return '🔒';
+  if (status === 2) return '';
+  if (status === 3) return '⭐';
+  return '';
+}
+
+function displayIcon(rowIndex: number, colIndex: number, cell: number) {
+  const seat = seatByPos(rowIndex, colIndex);
+
+  // ① 未预约成功，但被当前用户选中（本地选中）
+  if (seat && selectedSeats.value.find(s => s.id === seat.id)) {
+    return '⭐';  // 选中未提交时显示 ⭐
+  }
+
+  // ② 当前用户已经预约成功（cell = 3）
+  if (cell === 3) {
+    return '';  // 真实预约成功后，不显示图标，只显示“➡ 我的预约”
+  }
+
+  // ③ 别人已预约（cell = 1）
+  if (cell === 1) {
+    return '🔒';
+  }
+
+  // ④ 空闲（cell = 0）
+  if (cell === 0) {
+    return '🪑';
+  }
+
+  return '';
+}
+
+
+function getCellStyle(status: number, rowIndex: number, colIndex: number) {
+  const isSelected = selectedSeats.value.some(s => s.rowNo === rowIndex && s.colNo === colIndex);
+  if (isSelected) {
+    return { backgroundColor: status === 2 ? '#ffbfa7' : '#e6f4ff' };
+  }
+  if (status === 2) {
+    return { backgroundColor: 'tan' };
+  }
+  return {};
+}
+
+function toggleCell(rowIndex: number, colIndex: number, cell: number) {
+  const seat = seatByPos(rowIndex, colIndex);
+  if (!seat) return;
+
+  // 被你选中 → 再点取消选中
+  const idx = selectedSeats.value.findIndex(s => s.id === seat.id);
+  if (idx >= 0) {
+    selectedSeats.value.splice(idx, 1);
     return;
   }
 
-  floorValue.value = res.data[0];
-  res.data = Array.from(res.data);
-  res.data.forEach((element: number) => {
-    floorOptions.value?.push({ label: element, value: element });
-  });
+  // ① 这是你已经预约成功的座位 (cell = 3)
+  if (cell === 3) {
+    message.info('这是你已预约的座位');
+    return;
+  }
 
-  getRoomsByReservation({ floor: floorValue.value, date: date.value?.format('YYYY-MM-DD'), time: time.value }).then(
-    rooms => {
-      let flag: boolean = true;
-      rooms.data = Array.from(rooms.data);
-      rooms.data.forEach((element: any) => {
-        if (element.state === '2') {
-          roomOptions.value?.push({ label: element.roomName, value: element.roomName, disabled: true });
-        } else {
-          if (flag === true) {
-            roomId.value = element.roomId;
-            roomValue.value = element.roomName;
-            rows.value = element.row;
-            cols.value = element.column;
-            tableData.value = element.seatInfo;
-            flag = false;
-          }
-          roomOptions.value?.push({ label: element.roomName, value: element.roomName });
+  // ② 别人已预约（cell = 1）
+  if (cell === 1) {
+    message.warning('该座位已被预约');
+    return;
+  }
+
+  // ③ 停用座位
+  if (seat.status !== 1) {
+    message.warning('该座位已停用');
+    return;
+  }
+
+  // ④ 正常可选 → 加到选中列表（未提交预约时显示 ⭐）
+  selectedSeats.value.push(seat);
+}
+
+
+// === 这里改成“支持批量预约” ===
+async function handleReserve() {
+  if (!selectedSeats.value.length) {
+    message.error('请先点击选择座位');
+    return;
+  }
+  if (!canReserve.value) {
+    message.error('已有活跃预约，无法再次预约');
+    return;
+  }
+
+  const confirmText =
+    '确认预约所选座位？需要在开始后30分钟内签到（同一时间段仅一条预约），超时自动释放并记一次违约，累计3次封禁7天。';
+  Modal.confirm({
+    title: '确认预约',
+    content: confirmText,
+    async onOk() {
+      const seatsToLock = [...selectedSeats.value];
+      const payloads = selectedSeats.value.map(s => ({
+        seatId: s.id,
+        date: dateKey.value,
+        timeSlot: timeSlot.value
+      }));
+
+      // 多个座位：只有管理员/老师可以批量预约
+      if (payloads.length > 1) {
+        if (!isAdminUser.value) {
+          message.error('批量预约仅管理员/老师可用，请减少选择的座位数量');
+          return;
+        }
+        try {
+          const res = await batchSaveReservationAdmin({ reservations: payloads });
+          message.success(
+            `预约完成：成功${res.data?.success ?? payloads.length}，失败信息：${res.data?.failed || '无'}`
+          );
+        } catch (error: any) {
+          message.error(error?.response?.data?.msg || '批量预约失败，仅管理员/老师可用');
+          return;
+        }
+      } else {
+        // 单个座位：所有用户都走普通预约
+        await saveReservation(payloads[0]);
+        message.success('预约成功');
+      }
+
+      // 立即标记这些座位为“我的预约”，不用等待刷新/推送
+      tableData.value = tableData.value.map((r, ri) =>
+        r.map((cell, ci) => (seatsToLock.find(s => s.rowNo === ri && s.colNo === ci) ? 3 : cell))
+      );
+
+      seatsToLock.forEach(s => {
+        if (s.id != null) {
+          myReservedSeatIds.value.add(Number(s.id));
         }
       });
+
+      selectedSeats.value = [];
+      await loadActive();
+      await loadSeats();
+      await loadRooms();
     }
-  );
+  });
+}
+
+onMounted(() => {
+  updateDefaultTimeSlot();
+  loadFloorsAndRooms();
+  loadActive();
+  loadViolation();
 });
 
-// 切换座位状态
-const toggleSeat = (rowIndex: number, colIndex: number) => {
-  const currentStatus = tableData.value[rowIndex][colIndex];
-  if (currentStatus === -1 || currentStatus === 1 || currentStatus === 2) return;
-  if (currentStatus === 0) {
-    saveReservation({
-      roomId: roomId.value,
-      row: rowIndex,
-      column: colIndex,
-      date: date.value?.format('YYYY-MM-DD'),
-      time: time.value
-    });
-    tableData.value[rowIndex][colIndex] = 3;
+watch(
+  [selectedRoomId, timeSlot, dateKey],
+  () => {
+    connectSeatSocket();
+  },
+  { immediate: true }
+);
+
+watch(
+  () => date.value,
+  () => {
+    updateDefaultTimeSlot();
+    reloadRoomsAndSeats();
   }
-  if (currentStatus === 3) {
-    deleteReservation({
-      roomId: roomId.value,
-      row: rowIndex,
-      column: colIndex,
-      date: date.value?.format('YYYY-MM-DD'),
-      time: time.value
-    });
-    tableData.value[rowIndex][colIndex] = 0;
-  }
-};
+);
 
-// 获取图标
-const getIcon = (status: number) => {
-  if (status === -1) return ''; // 空白没有图标
-  if (status === 0) return '🪑'; // 空位
-  if (status === 1) return '🔒'; // 已预约
-  if (status === 3) return '✅'; // 我的预约
-  return ''; // 默认无图标
-};
-
-// 获取单元格背景颜色
-const getCellStyle = (status: number) => {
-  if (status === 2) {
-    return { backgroundColor: 'tan' }; // 棕色背景用于书桌状态（2）
-  }
-  return {}; // 其他状态不改变背景颜色
-};
-
-const focusFloor = () => {};
-
-const handleChangeFloor = (value: SelectValue) => {
-  roomOptions.value = [];
-  getRoomsByReservation({ floor: value, date: date.value?.format('YYYY-MM-DD'), time: time.value }).then(rooms => {
-    let flag: boolean = true;
-    rooms.data = Array.from(rooms.data);
-    roomValue.value = null;
-    rooms.data.forEach((element: any) => {
-      if (element.state === '2') {
-        roomOptions.value?.push({ label: element.roomName, value: element.roomName, disabled: true });
-      } else {
-        if (flag === true) {
-          roomId.value = element.roomId;
-          roomValue.value = element.roomName;
-          rows.value = element.row;
-          cols.value = element.column;
-          tableData.value = element.seatInfo;
-          flag = false;
-        }
-        roomOptions.value?.push({ label: element.roomName, value: element.roomName });
-      }
-    });
-  });
-};
-
-const focusRoom = () => {};
-
-const handleChangeRoom = () => {
-  getRoomsByReservation({ floor: floorValue.value, date: date.value?.format('YYYY-MM-DD'), time: time.value }).then(
-    rooms => {
-      rooms.data = Array.from(rooms.data);
-      rooms.data.forEach((elment: any) => {
-        if (elment.roomName === roomValue.value) {
-          roomId.value = elment.roomId;
-          rows.value = elment.row;
-          cols.value = elment.column;
-          tableData.value = elment.seatInfo;
-        }
-      });
-    }
-  );
-};
-
-const handleChangeTime = () => {
-  getRoomsByReservation({ floor: floorValue.value, date: date.value?.format('YYYY-MM-DD'), time: time.value }).then(
-    rooms => {
-      rooms.data = Array.from(rooms.data);
-      rooms.data.forEach((elment: any) => {
-        if (elment.roomName === roomValue.value) {
-          roomId.value = elment.roomId;
-          rows.value = elment.row;
-          cols.value = elment.column;
-          tableData.value = elment.seatInfo;
-        }
-      });
-    }
-  );
-};
-
-const handleChangeDate = () => {
-  getRoomsByReservation({ floor: floorValue.value, date: date.value?.format('YYYY-MM-DD'), time: time.value }).then(
-    rooms => {
-      rooms.data = Array.from(rooms.data);
-      rooms.data.forEach((elment: any) => {
-        if (elment.roomName === roomValue.value) {
-          roomId.value = elment.roomId;
-          rows.value = elment.row;
-          cols.value = elment.column;
-          tableData.value = elment.seatInfo;
-        }
-      });
-    }
-  );
-};
+onBeforeUnmount(() => {
+  closeSocket();
+});
 </script>
 
 <template>
@@ -188,131 +479,167 @@ const handleChangeDate = () => {
     :body-style="{ flex: 1, overflow: 'hidden' }"
     class="flex-col-stretch sm:flex-1-hidden card-wrapper"
   >
-    <div class="table-container">
-      <!-- 控制面板 -->
-      <div class="controls">
-        <label>日期：</label>
-        <ADatePicker
-          v-model:value="date"
-          size="small"
-          style="width: auto; margin-right: 40px"
-          @change="handleChangeTime"
-        />
-        <label>时间：</label>
-        <ASelect
-          ref="select"
-          v-model:value="time"
-          size="small"
-          style="width: auto; margin-right: 40px"
-          @change="handleChangeDate"
+    <div class="controls">
+      <label>日期：</label>
+      <ADatePicker
+        v-model:value="date"
+        :disabled-date="disabledDate"
+        style="margin-right: 16px"
+        @change="reloadRoomsAndSeats"
+      />
+      <label>时间段：</label>
+      <ASelect
+        v-model:value="timeSlot"
+        style="width: 180px; margin-right: 16px"
+        @change="reloadRoomsAndSeats"
+      >
+        <ASelectOption
+          v-for="item in availableTimeOptions"
+          :key="item.value"
+          :value="item.value"
+          :disabled="item.disabled"
         >
-          <ASelectOption value="上午">上午</ASelectOption>
-          <ASelectOption value="下午">下午</ASelectOption>
-        </ASelect>
-        <label>楼层：</label>
-        <ASelect
-          ref="select"
-          v-model:value="floorValue"
-          style="width: 64px; margin-right: 40px"
-          size="small"
-          :options="floorOptions"
-          @focus="focusFloor"
-          @change="handleChangeFloor"
-        ></ASelect>
-        <label>阅览室：</label>
-        <ASelect
-          ref="select"
-          v-model:value="roomValue"
-          size="small"
-          style="width: 144px; margin-right: 40px"
-          :options="roomOptions"
-          @focus="focusRoom"
-          @change="handleChangeRoom"
-        ></ASelect>
-
-        <label for="rows">行数：</label>
-        <AInputNumber
-          id="rows"
-          v-model:value="rows"
-          min="1"
-          max="500"
-          :disabled="true"
-          style="width: 60px; margin-right: 40px"
-          size="small"
-        />
-        <label for="cols">列数：</label>
-        <AInputNumber
-          id="cols"
-          v-model:value="cols"
-          min="1"
-          :disabled="true"
-          max="500"
-          style="width: 60px"
-          size="small"
-        />
-      </div>
-
-      <!-- 表格 -->
-      <div class="scrollable-table">
-        <table class="table">
-          <tbody>
-            <tr v-for="(row, rowIndex) in tableData" :key="'row-' + rowIndex">
-              <td
-                v-for="(cell, colIndex) in row"
-                :key="'col-' + colIndex"
-                class="cell"
-                :class="[{ occupied: cell !== 0 && cell !== -1 }]"
-                :style="getCellStyle(cell)"
-                @click="toggleSeat(rowIndex, colIndex)"
-              >
-                <span v-if="cell !== 2">{{ getIcon(cell) }}</span>
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
+          {{ item.label }}
+        </ASelectOption>
+      </ASelect>
+      <label>楼层：</label>
+      <ASelect
+        v-model:value="floorValue"
+        style="width: 120px; margin-right: 16px"
+        placeholder="选择楼层"
+        :options="floors.map(f => ({ label: f, value: f }))"
+        @change="() => { selectedRoomId = undefined; reloadRoomsAndSeats(); }"
+      />
+      <label>阅览室：</label>
+      <ASelect
+        v-model:value="selectedRoomId"
+        style="width: 220px; margin-right: 16px"
+        placeholder="选择阅览室"
+        :options="roomOptions"
+        @change="() => { loadSeats(); }"
+      />
+      <AButton type="primary" :disabled="!canReserve" @click="handleReserve">
+        预约
+      </AButton>
+      <span v-if="!canReserve" class="text-12px text-red-500 ml-8px">
+        <template v-if="needChangePassword">
+          当前为默认密码，请先前往“学生中心”修改密码
+        </template>
+        <template v-else-if="needRegisterFace">
+          人脸信息未注册，请先在“学生中心”完成人脸注册
+        </template>
+        <template v-else>
+          已存在活跃预约，无法重复预约
+        </template>
+      </span>
+      <span class="text-12px text-gray-500 ml-12px">
+        当前违约次数：{{ violationCount }}
+      </span>
     </div>
+
+    <div v-if="seatLoading" class="text-center text-gray-500 py-32px">
+      座位加载中...
+    </div>
+
+    <div class="scrollable-table" v-else-if="tableData.length">
+      <table class="table">
+        <tbody>
+        <tr v-for="(row, rowIndex) in tableData" :key="'row-' + rowIndex">
+          <td
+            v-for="(cell, colIndex) in row"
+            :key="'col-' + colIndex"
+            class="cell"
+            :class="[{ occupied: cell !== 0 && cell !== -1 }]"
+            :style="getCellStyle(cell, rowIndex, colIndex)"
+            @click="toggleCell(rowIndex, colIndex, cell)"
+          >
+            <div class="seat-box">
+              <span class="seat-icon">
+                {{ displayIcon(rowIndex, colIndex, cell) }}
+              </span>
+
+                          <!-- 预约成功显示文字标记 -->
+                          <div v-if="cell === 3" class="my-tag">➡</div>
+            </div>
+          </td>
+        </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div v-else class="text-center text-gray-500 py-32px">暂无座位数据</div>
   </ACard>
 </template>
 
 <style scoped>
-html,
-body,
-#app {
-  height: 100%;
-  margin: 0;
-  padding: 0;
-}
-
-.table-container {
+.seat-box {
   display: flex;
   flex-direction: column;
-  justify-content: flex-start;
   align-items: center;
-  height: 100%;
+  line-height: 1.1;
+}
+
+.my-tag {
+  margin-top: 2px;
+  font-size: 10px;
+  color: #1677ff;
+  font-weight: 600;
+  white-space: nowrap;
 }
 
 .controls {
-  margin: 20px;
   display: flex;
   align-items: center;
-  justify-content: center;
+  gap: 16px;
+  margin-bottom: 16px;
+  flex-wrap: wrap;
 }
-
+.legend {
+  display: flex;
+  gap: 16px;
+  margin-bottom: 12px;
+  flex-wrap: wrap;
+}
+.legend-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #666;
+  font-size: 12px;
+}
+.dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 4px;
+  display: inline-block;
+  border: 1px solid #ddd;
+}
+.available {
+  background: #f6ffed;
+  border-color: #b7eb8f;
+}
+.mine {
+  background: #fff7e6;
+  border-color: #ffd591;
+}
+.disabled {
+  background: #f5f5f5;
+  border-color: #d9d9d9;
+}
+.selected {
+  background: #e6f4ff;
+  border-color: #91caff;
+}
 .scrollable-table {
   width: 100%;
-  height: calc(100vh - 80px); /* 全屏高度，减去控制面板的高度 */
-  overflow: auto; /* 允许滚动 */
-  margin-top: 20px;
+  overflow: auto;
 }
-
 .table {
   border-collapse: collapse;
   width: 100%;
   table-layout: fixed;
 }
-
-td {
+.table td {
   width: 40px;
   height: 40px;
   text-align: center;
@@ -320,20 +647,13 @@ td {
   cursor: pointer;
   font-size: 18px;
 }
-
-.cell {
-  font-size: 20px;
+.cell.selected {
+  background-color: #e6f4ff;
 }
-
 .cell.occupied {
   background-color: #f0f0f0;
 }
-
-td:hover {
+.table td:hover {
   background-color: #e0e0e0;
-}
-
-label {
-  font-weight: bold;
 }
 </style>

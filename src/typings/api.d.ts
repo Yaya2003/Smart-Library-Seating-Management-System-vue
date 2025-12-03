@@ -69,6 +69,10 @@ declare namespace Api {
       department: string;
       roles: string[];
       buttons: string[];
+      gender?: string;
+      age?: number;
+      /** 是否仍为默认密码，用于强制修改密码 */
+      defaultPassword?: boolean;
     }
   }
 

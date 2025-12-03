@@ -30,7 +30,8 @@ export function transformElegantRoutesToVueRoutes(
 function transformElegantRouteToVueRoute(
   route: ElegantConstRoute,
   layouts: Record<string, RouteComponent | (() => Promise<RouteComponent>)>,
-  views: Record<string, RouteComponent | (() => Promise<RouteComponent>)>
+  views: Record<string, RouteComponent | (() => Promise<RouteComponent>)>,
+  parentPath = ''
 ) {
   const LAYOUT_PREFIX = 'layout.';
   const VIEW_PREFIX = 'view.';
@@ -89,9 +90,13 @@ function transformElegantRouteToVueRoute(
     route.props = true;
   }
 
-  const { name, path, component, children, ...rest } = route;
+  const { name, path: rawPath, component, children, ...rest } = route;
 
-  const vueRoute = { name, path, ...rest } as RouteRecordRaw;
+  const normalizedParentPath = parentPath.replace(/\/$/, '');
+  const normalizedSelfPath = rawPath.startsWith('/') ? rawPath : `/${rawPath}`;
+  const fullPath = normalizedParentPath ? `${normalizedParentPath}${normalizedSelfPath}` : rawPath;
+
+  const vueRoute = { name, path: fullPath, ...rest } as RouteRecordRaw;
 
   try {
     if (component) {
@@ -99,7 +104,7 @@ function transformElegantRouteToVueRoute(
         const { layout, view } = getSingleLevelRouteComponent(component);
 
         const singleLevelRoute: RouteRecordRaw = {
-          path,
+          path: fullPath,
           component: layouts[layout],
           meta: {
             title: route.meta?.title || ''
@@ -143,7 +148,9 @@ function transformElegantRouteToVueRoute(
   }
 
   if (children?.length) {
-    const childRoutes = children.flatMap(child => transformElegantRouteToVueRoute(child, layouts, views));
+    const childRoutes = children.flatMap(child =>
+      transformElegantRouteToVueRoute(child, layouts, views, fullPath)
+    );
 
     if(isFirstLevelRoute(route)) {
       vueRoute.children = childRoutes;
@@ -175,6 +182,8 @@ const routeMap: RouteMap = {
   "document_unocss": "/document/unocss",
   "document_naive": "/document/naive",
   "document_antd": "/document/antd",
+  "manage_library-reservation": "/manage/library-reservation",
+  "manage_reservation": "/manage/library-reservation/reservation",
   "403": "/403",
   "404": "/404",
   "500": "/500",
@@ -184,13 +193,20 @@ const routeMap: RouteMap = {
   "manage": "/manage",
   "manage_class": "/manage/class",
   "manage_college": "/manage/college",
+  "manage_library": "/manage/library",
+  "manage-reservation": "/manage/reservation",
   "manage_room": "/manage/library/room",
   "manage_school-manage": "/manage/school-manage",
+  "manage_school_class": "/manage/school-manage/class",
+  "manage_school_college": "/manage/school-manage/college",
   "manage_seat": "/manage/library/seat",
   "manage_user": "/manage/user",
   "manage_user-detail": "/manage/user-detail/:id",
-  "manage_user-manage": "/manage/user-manage",
-  "manage_library": "/manage/library",
+  "manage_user-manage": "/manage/user/user-manage",
+  "manage_user_admin": "/manage/user/user-manage/admin",
+  "manage_user_student": "/manage/user/user-manage/student",
+  "manage_user_teacher": "/manage/user/user-manage/teacher",
+  "my-reservation": "/my-reservation",
   "seat-reservation": "/seat-reservation",
   "user-center": "/user-center"
 };

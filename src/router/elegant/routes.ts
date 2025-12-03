@@ -75,17 +75,8 @@ export const generatedRoutes: GeneratedRoute[] = [
       hideInMenu: true
     }
   },
-  {
-    name: 'seat-reservation',
-    path: '/seat-reservation',
-    component: 'layout.base$view.seat-reservation',
-    meta: {
-      title: 'seat-reservation',
-      icon: 'material-symbols:event-seat-outline',
-      i18nKey: 'route.seat-reservation',
-      order: 2
-    }
-  },
+
+  /* ====================== 管理后台 ====================== */
   {
     name: 'manage',
     path: '/manage',
@@ -100,10 +91,8 @@ export const generatedRoutes: GeneratedRoute[] = [
     children: [
       {
         name: 'manage_class',
-        path: '/manage/class',
-        redirect: {
-          name: 'manage_school_class'
-        },
+        path: 'class',
+        redirect: { name: 'manage_school_class' },
         meta: {
           hideInMenu: true,
           title: 'manage_class',
@@ -112,28 +101,93 @@ export const generatedRoutes: GeneratedRoute[] = [
       },
       {
         name: 'manage_college',
-        path: '/manage/college',
-        redirect: {
-          name: 'manage_school_college'
-        },
+        path: 'college',
+        redirect: { name: 'manage_school_college' },
         meta: {
           hideInMenu: true,
           title: 'manage_college',
           i18nKey: 'route.manage_college'
         }
       },
+
+      /* ====================== 图书馆管理 ====================== */
+      {
+        name: 'manage_library',
+        path: 'library',
+        component: 'layout.base',
+        meta: {
+          title: 'library_manage',
+          i18nKey: 'route.library_manage',
+          icon: 'solar:library-outline'
+        },
+        redirect: {
+          name: 'manage_room'
+        },
+        children: [
+          {
+            name: 'manage_room',
+            path: 'room',
+            component: 'view.manage_room',
+            meta: {
+              title: 'manage_room',
+              i18nKey: 'route.manage_room',
+              icon: 'flowbite:adjustments-horizontal-solid'
+            }
+          },
+          {
+            name: 'manage_seat',
+            path: 'seat',
+            component: 'view.manage_seat',
+            meta: {
+              title: 'manage_seat',
+              i18nKey: 'route.manage_seat',
+              icon: 'material-symbols:event-seat-outline'
+            }
+          }
+        ]
+      },
+      {
+        name: 'manage_library-reservation',
+        path: 'library-reservation',
+        component: 'layout.base',
+        meta: {
+          title: '图书馆预约管理',
+          i18nKey: 'route.library_reservation_manage',
+          icon: 'mdi:calendar-multiselect'
+        },
+        redirect: {
+          name: 'manage_reservation'
+        },
+        children: [
+          {
+            name: 'manage_reservation',
+            path: 'reservation',
+            component: 'view.manage_reservation',
+            meta: {
+              title: '预约管理',
+              i18nKey: 'route.manage_reservation',
+              icon: 'mdi:clipboard-text-clock'
+            }
+          }
+        ]
+      },
+
+      /* ====================== 学院、班级 ====================== */
       {
         name: 'manage_school-manage',
-        path: '/manage/school-manage',
+        path: 'school-manage',
         component: 'view.manage_school-manage',
         meta: {
           title: 'manage_school',
           i18nKey: 'route.manage_school'
         },
+        redirect: {
+          name: 'manage_school_class'
+        },
         children: [
           {
             name: 'manage_school_class',
-            path: '/manage/school-manage/class',
+            path: 'class',
             component: 'view.manage_class',
             meta: {
               title: 'manage_class',
@@ -142,7 +196,7 @@ export const generatedRoutes: GeneratedRoute[] = [
           },
           {
             name: 'manage_school_college',
-            path: '/manage/school-manage/college',
+            path: 'college',
             component: 'view.manage_college',
             meta: {
               title: 'manage_college',
@@ -151,12 +205,12 @@ export const generatedRoutes: GeneratedRoute[] = [
           }
         ]
       },
+
+      /* ====================== 用户管理 ====================== */
       {
         name: 'manage_user',
-        path: '/manage/user',
-        redirect: {
-          name: 'manage_user_student'
-        },
+        path: 'user',
+        component: 'view.manage_user',
         meta: {
           hideInMenu: true,
           title: 'manage_user',
@@ -165,7 +219,7 @@ export const generatedRoutes: GeneratedRoute[] = [
       },
       {
         name: 'manage_user-detail',
-        path: '/manage/user-detail/:id',
+        path: 'user-detail/:id',
         component: 'view.manage_user-detail',
         props: true,
         meta: {
@@ -178,80 +232,76 @@ export const generatedRoutes: GeneratedRoute[] = [
       },
       {
         name: 'manage_user-manage',
-        path: '/manage/user-manage',
+        path: 'user-manage',
         component: 'view.manage_user-manage',
         meta: {
           title: 'manage_user',
           i18nKey: 'route.manage_user'
         },
+        redirect: {
+          name: 'manage_user_student'
+        },
         children: [
           {
             name: 'manage_user_student',
-            path: '/manage/user-manage/student',
+            path: 'student',
             component: 'view.manage_user',
             meta: {
               title: 'user_manage_student',
               i18nKey: 'route.user_manage_student',
-              role: 'R_USER',
-              mode: 'student'
+              mode: 'student',
+              role: 'R_USER'
             }
           },
           {
             name: 'manage_user_teacher',
-            path: '/manage/user-manage/teacher',
+            path: 'teacher',
             component: 'view.manage_user',
             meta: {
               title: 'user_manage_teacher',
               i18nKey: 'route.user_manage_teacher',
-              role: 'R_ADMIN',
-              mode: 'teacher'
+              mode: 'teacher',
+              role: 'R_ADMIN'
             }
           },
           {
             name: 'manage_user_admin',
-            path: '/manage/user-manage/admin',
+            path: 'admin',
             component: 'view.manage_user',
             meta: {
               title: 'user_manage_admin',
               i18nKey: 'route.user_manage_admin',
-              role: 'R_SUPER',
-              mode: 'admin'
-            }
-          }
-        ]
-      },
-      {
-        name: 'manage_library',
-        path: '/manage/library',
-        component: 'view.manage_school-manage',
-        meta: {
-          title: 'library_manage',
-          i18nKey: 'route.library_manage'
-        },
-        children: [
-          {
-            name: 'manage_room',
-            path: '/manage/library/room',
-            component: 'view.manage_room',
-            meta: {
-              title: 'manage_room',
-              icon: 'flowbite:adjustments-horizontal-solid',
-              i18nKey: 'route.manage_room'
-            }
-          },
-          {
-            name: 'manage_seat',
-            path: '/manage/library/seat',
-            component: 'view.manage_seat',
-            meta: {
-              title: 'manage_seat',
-              icon: 'uiw:appstore-o',
-              i18nKey: 'route.manage_seat'
+              mode: 'admin',
+              role: 'R_SUPER'
             }
           }
         ]
       }
     ]
+  },
+
+  /* ====================== 普通页面 ====================== */
+  {
+    name: 'my-reservation',
+    path: '/my-reservation',
+    component: 'layout.base$view.my-reservation',
+    meta: {
+      title: 'my-reservation',
+      i18nKey: 'route.my-reservation',
+      icon: 'mdi:calendar-check',
+      order: 3
+    }
+  },
+  {
+    name: 'seat-reservation',
+    path: '/seat-reservation',
+    component: 'layout.base$view.seat-reservation',
+    meta: {
+      title: 'seat-reservation',
+      i18nKey: 'route.seat-reservation',
+      icon: 'material-symbols:event-seat-outline',
+      order: 2
+    }
   },
   {
     name: 'user-center',
@@ -261,7 +311,7 @@ export const generatedRoutes: GeneratedRoute[] = [
       title: 'user-center',
       i18nKey: 'route.user-center',
       hideInMenu: true,
-      order: 11,
+      order: 11
     }
   }
 ];

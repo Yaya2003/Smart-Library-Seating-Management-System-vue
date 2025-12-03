@@ -77,8 +77,8 @@ function closeDrawer() {
 
 async function handleSubmit() {
   await validate();
-  // request
-  await saveRoom(model.value);
+  // 仅提交基础字段，避免携带 seat_info 导致超时
+  await saveRoom({ ...model.value, seatInfo: undefined, createAt: undefined, updateAt: undefined });
   window.$message?.success($t('common.updateSuccess'));
   closeDrawer();
   emit('submitted');

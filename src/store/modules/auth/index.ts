@@ -29,7 +29,10 @@ export const useAuthStore = defineStore(SetupStoreId.Auth, () => {
     className: '',
     department: '',
     roles: [],
-    buttons: []
+    buttons: [],
+    gender: '',
+    age: 0,
+    defaultPassword: false
   });
 
   /** is super role in static route */
@@ -183,6 +186,9 @@ export const useAuthStore = defineStore(SetupStoreId.Auth, () => {
     return false;
   }
 
+  /**
+   * 初始化用户信息并在路由切换时更新用户信息
+   */
   async function initUserInfo() {
     const hasToken = getToken();
 
@@ -192,7 +198,11 @@ export const useAuthStore = defineStore(SetupStoreId.Auth, () => {
       if (!pass) {
         resetStore();
       }
+      
+      return pass;
     }
+    
+    return false;
   }
 
   return {

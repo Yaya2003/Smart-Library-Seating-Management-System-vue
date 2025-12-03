@@ -3,6 +3,8 @@ import { computed, reactive } from 'vue';
 import { $t } from '@/locales';
 import { useRouterPush } from '@/hooks/common/router';
 import { useAntdForm, useFormRules } from '@/hooks/common/form';
+import { useCaptcha } from '@/hooks/business/captcha';
+import { resetPasswordByEmail } from '@/service/api/auth';
 
 defineOptions({
   name: 'ResetPwd'
@@ -10,16 +12,17 @@ defineOptions({
 
 const { toggleLoginModule } = useRouterPush();
 const { formRef, validate } = useAntdForm();
+const { label, isCounting, loading, getCaptcha } = useCaptcha();
 
 interface FormModel {
-  phone: string;
+  email: string;
   code: string;
   password: string;
   confirmPassword: string;
 }
 
 const model: FormModel = reactive({
-  phone: '',
+  email: '',
   code: '',
   password: '',
   confirmPassword: ''
@@ -31,7 +34,7 @@ const rules = computed<RuleRecord>(() => {
   const { formRules, createConfirmPwdRule } = useFormRules();
 
   return {
-    phone: formRules.phone,
+    email: formRules.email,
     password: formRules.pwd,
     confirmPassword: createConfirmPwdRule(model.password)
   };
@@ -39,18 +42,28 @@ const rules = computed<RuleRecord>(() => {
 
 async function handleSubmit() {
   await validate();
-  // request to reset password
-  window.$message?.success($t('page.login.common.validateSuccess'));
+  await resetPasswordByEmail({
+    email: model.email,
+    code: model.code,
+    newPassword: model.password
+  });
+  window.$message?.success('密码重置成功，请使用新密码登录');
+  toggleLoginModule('pwd-login');
 }
 </script>
 
 <template>
   <AForm ref="formRef" :model="model" :rules="rules" @keyup.enter="handleSubmit">
-    <AFormItem name="phone">
-      <AInput v-model:value="model.phone" size="large" :placeholder="$t('page.login.common.phonePlaceholder')" />
+    <AFormItem name="email">
+      <AInput v-model:value="model.email" size="large" :placeholder="$t('page.login.common.emailPlaceholder')" />
     </AFormItem>
     <AFormItem name="code">
-      <AInput v-model:value="model.code" size="large" :placeholder="$t('page.login.common.codePlaceholder')" />
+      <div class="w-full flex-y-center gap-16px">
+        <AInput v-model:value="model.code" size="large" :placeholder="$t('page.login.common.codePlaceholder')" />
+        <AButton size="large" :disabled="isCounting" :loading="loading" @click="getCaptcha(model.email)">
+          {{ label }}
+        </AButton>
+      </div>
     </AFormItem>
     <AFormItem name="password">
       <AInputPassword

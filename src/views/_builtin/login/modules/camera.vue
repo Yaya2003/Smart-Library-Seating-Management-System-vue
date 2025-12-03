@@ -2,6 +2,8 @@
 import { onBeforeUnmount, onMounted, ref } from 'vue';
 import { useAuthStore } from '@/store/modules/auth';
 
+defineOptions({ name: 'LoginCamera', inheritAttrs: false });
+
 const videoElement = ref<HTMLVideoElement | null>(null);
 const error = ref<string | null>(null);
 const cameraActive = ref<boolean>(false);
@@ -16,6 +18,14 @@ let awaitingResult = false;
 
 const authStore = useAuthStore();
 
+const wsUrl = (() => {
+  const envUrl = import.meta.env.VITE_FACE_WS_URL;
+  if (envUrl) return envUrl;
+  const origin = window.location.origin;
+  const protocol = origin.startsWith('https') ? 'wss' : 'ws';
+  return `${origin.replace(/^https?/, protocol)}/proxy-face-ws/recognize`;
+})();
+
 const closeWebSocket = () => {
   if (websocket.value) {
     websocket.value.close();
@@ -24,30 +34,43 @@ const closeWebSocket = () => {
 };
 
 const setupWebSocket = () => {
+  console.log('Login WS URL =', wsUrl);
   if (websocket.value) return;
-  websocket.value = new WebSocket('ws://127.0.0.1:8000/ws/recognize');
+  websocket.value = new WebSocket(wsUrl);
   websocket.value.onopen = () => {
     statusMsg.value = '请保持正脸，背景变色后自动识别';
     statusType.value = 'info';
   };
+  websocket.value.onmessage = async event => {
+
+  let data: any;
+  try {
+    data = JSON.parse(event.data as string);
+  } catch (e) {
+    console.error('WS JSON 解析失败:', e, event.data);
+    statusMsg.value = '服务返回异常，请联系管理员查看人脸服务日志';
+    statusType.value = 'error';
+    awaitingResult = false;
+    return;
+  }
+
+  if (data.code === 200) {
+    statusMsg.value = '识别成功，正在登录';
+    statusType.value = 'success';
+    closeWebSocket();
+    awaitingResult = false;
+    stopCamera();
+    await authStore.loginByUserId(data.data);
+    window.$message?.success('登录成功');
+  } else {
+    statusMsg.value = data.msg || '未匹配到人脸，请重试';
+    statusType.value = 'error';
+    awaitingResult = false;
+  }
+};
+
   websocket.value.onclose = () => {
     statusMsg.value = '连接已关闭';
-  };
-  websocket.value.onmessage = async event => {
-    const data = JSON.parse(event.data);
-    if (data.code === 200) {
-      statusMsg.value = '识别成功，正在登录';
-      statusType.value = 'success';
-      closeWebSocket();
-      awaitingResult = false;
-      stopCamera();
-      await authStore.loginByUserId(data.data);
-      window.$message?.success('登录成功');
-    } else {
-      statusMsg.value = data.msg || '未匹配到人脸，请重试';
-      statusType.value = 'error';
-      awaitingResult = false;
-    }
   };
 };
 
@@ -145,18 +168,27 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="camera-container" :class="{ pulse: countdownActive }">
-    <video ref="videoElement" class="video" autoplay playsinline muted :style="{ filter: videoFilter }"></video>
-    <div v-if="statusMsg" class="error-message">{{ statusMsg }}</div>
-  </div>
-  <div style="margin-top: 50px">
-    <AButton type="primary" size="large" shape="round" :loading="authStore.loginLoading" @click="restartRecognition">
-      {{ cameraActive ? '重新识别' : '重新开启摄像头' }}
-    </AButton>
+  <div class="camera-wrapper" :class="$attrs.class">
+    <div class="camera-container" :class="{ pulse: countdownActive }">
+      <video ref="videoElement" class="video" autoplay playsinline muted :style="{ filter: videoFilter }"></video>
+      <div v-if="statusMsg" class="error-message">{{ statusMsg }}</div>
+    </div>
+    <div class="action-row">
+      <AButton type="primary" size="large" shape="round" :loading="authStore.loginLoading" @click="restartRecognition">
+        {{ cameraActive ? '重新识别' : '重新开启摄像头' }}
+      </AButton>
+    </div>
   </div>
 </template>
 
 <style scoped>
+.camera-wrapper {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+}
+
 .camera-container {
   position: relative;
   margin-top: 20px;
@@ -185,6 +217,10 @@ onBeforeUnmount(() => {
 
 .camera-container.pulse {
   animation: pulse-bg 1s infinite alternate;
+}
+
+.action-row {
+  margin-top: 50px;
 }
 
 @keyframes pulse-bg {

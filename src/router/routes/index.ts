@@ -163,6 +163,19 @@ const customRoutes: CustomRoute[] = [
       }
     ]
   }
+  // {
+  //   name: 'manage_reservation',
+  //   path: '/manage/reservation',
+  //   component: 'layout.base$view.manage-reservation',   // ← 必须用中划线 !!!
+  //   meta: {
+  //     title: 'manage_reservation',
+  //     i18nKey: 'route.manage_reservation',
+  //     icon: 'mdi:calendar-multiple-check',
+  //     roles: ['R_ADMIN', 'R_TEACHER'],
+  //     order: 10
+  //   }
+  // }
+  
 ];
 
 /** create routes when the auth route mode is static */

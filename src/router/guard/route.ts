@@ -38,6 +38,27 @@ export function createRouteGuard(router: Router) {
     const hasRole = authStore.userInfo.roles.some(role => routeRoles.includes(role));
     const hasAuth = authStore.isStaticSuper || !routeRoles.length || hasRole;
 
+    const needChangePassword = authStore.userInfo.defaultPassword === true;
+    const needRegisterFace = authStore.userInfo.faceInfo !== 1;
+    const needSecuritySetup = needChangePassword || needRegisterFace;
+    const secureRoutes: RouteKey[] = ['seat-reservation', 'my-reservation'];
+
+    const roles: string[] = (authStore.userInfo.roles || []) as string[];
+    const isAdminUser = roles.includes('R_ADMIN') || roles.includes('R_TEACHER') || roles.includes('R_SUPER');
+
+    if (
+      !isAdminUser &&
+      needSecuritySetup &&
+      secureRoutes.includes(to.name as RouteKey) &&
+      to.name !== 'user-center'
+    ) {
+      next({
+        name: 'user-center',
+        query: { ...to.query, from: String(to.name), forceSecuritySetup: '1' }
+      });
+      return;
+    }
+
     // if it is login route when logged in, then switch to the root page
     if (to.name === loginRoute && isLogin) {
       next({ name: rootRoute });
@@ -138,7 +159,8 @@ async function initRoute(to: RouteLocationNormalized): Promise<RouteLocationRaw 
     }
   }
 
-  routeStore.onRouteSwitchWhenLoggedIn();
+  // 每次路由切换时都更新用户信息
+  await routeStore.onRouteSwitchWhenLoggedIn();
 
   // the auth route is initialized
   // it is not the "not-found" route, then it is allowed to access
@@ -174,7 +196,7 @@ function handleRouteSwitch(to: RouteLocationNormalized, from: RouteLocationNorma
   next();
 }
 
-function getRouteQueryOfLoginRoute(to: RouteLocationNormalized, routeHome: RouteKey) {
+async function getRouteQueryOfLoginRoute(to: RouteLocationNormalized, routeHome: RouteKey) {
   const loginRoute: RouteKey = 'login';
   const redirect = to.fullPath;
   const [redirectPath, redirectQuery] = redirect.split('?');

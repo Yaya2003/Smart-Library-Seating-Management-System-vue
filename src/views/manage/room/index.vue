@@ -1,5 +1,7 @@
 <script setup lang="tsx">
 import { Button, Popconfirm, Tag } from 'ant-design-vue';
+import { onActivated, watch } from 'vue';
+import { onBeforeRouteUpdate, useRoute } from 'vue-router';
 import { fetchGetRoomList } from '@/service/api';
 import { useTable, useTableOperate, useTableScroll } from '@/hooks/common/table';
 import { $t } from '@/locales';
@@ -7,6 +9,8 @@ import { enableStatusRecord } from '@/constants/business';
 import { deleteBatchRoom, deleteRoom } from '@/service/api/room';
 import RoomSearch from './modules/room-search.vue';
 import RoomOperateDrawer from './modules/room-operate-drawer.vue';
+
+const route = useRoute();
 
 const { tableWrapperRef, scrollConfig } = useTableScroll();
 
@@ -127,6 +131,28 @@ function edit(roomId: number) {
   console.log(roomId);
   handleEditRoom(roomId);
 }
+
+onActivated(async () => {
+  await getData();
+});
+
+onBeforeRouteUpdate(async (_to, _from, next) => {
+  try {
+    await getData();
+  } catch (error) {
+    console.error('getData failed', error);
+  } finally {
+    next();
+  }
+});
+
+// 添加路由监听器，当路由参数变化时刷新数据
+watch(
+  () => route.fullPath,
+  async () => {
+    await getData();
+  }
+);
 </script>
 
 <template>

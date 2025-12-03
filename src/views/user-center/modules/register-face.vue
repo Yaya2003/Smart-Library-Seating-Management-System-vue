@@ -9,28 +9,135 @@ const emit = defineEmits<{
 }>();
 
 const videoElement = ref<HTMLVideoElement | null>(null);
-const cameraActive = ref<boolean>(false);
-const videoFilter = ref<string>('none');
-const statusMsg = ref<string>('等待开启摄像头');
+const cameraActive = ref(false);
+const statusMsg = ref('等待开启摄像头');
 const statusType = ref<'info' | 'success' | 'error'>('info');
-const submitting = ref<boolean>(false);
-const countdownActive = ref<boolean>(false);
+const submitting = ref(false);
+const countdownActive = ref(false);
 let countdownTimer: number | NodeJS.Timeout | null = null;
 
 const authStore = useAuthStore();
+
+type FaceRecognitionWsResponse = {
+  code: number;
+  msg?: string;
+  data?: number | null;
+  score?: number | null;
+};
+
+type FaceCheckResult =
+  | { status: 'ok' }
+  | { status: 'self'; message: string }
+  | { status: 'other'; matchedUserId: number; message: string };
+
+const FACE_WS_TIMEOUT = 8000;
+
+const getFaceWsUrl = () => {
+  const env = import.meta.env as Record<string, string | undefined>;
+  if (env.VITE_FACE_WS_URL) {
+    return env.VITE_FACE_WS_URL;
+  }
+  if (typeof window === 'undefined') {
+    return '';
+  }
+  const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+  return `${protocol}//${window.location.host}/proxy-face-ws/recognize`;
+};
+
+const recognizeFace = (imageData: string): Promise<FaceRecognitionWsResponse> => {
+  const url = getFaceWsUrl();
+  if (!url) {
+    return Promise.reject(new Error('face recognition websocket url is not available'));
+  }
+
+  return new Promise((resolve, reject) => {
+    const ws = new WebSocket(url);
+    const timeout = window.setTimeout(() => {
+      finalize(new Error('face recognition timed out'), true);
+    }, FACE_WS_TIMEOUT);
+    let settled = false;
+
+    const finalize = (payload: FaceRecognitionWsResponse | unknown, isError = false) => {
+      if (settled) {
+        return;
+      }
+      settled = true;
+      window.clearTimeout(timeout);
+      if (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING) {
+        ws.close();
+      }
+      if (isError) {
+        reject(payload);
+      } else {
+        resolve(payload as FaceRecognitionWsResponse);
+      }
+    };
+
+    ws.addEventListener('open', () => {
+      ws.send(imageData);
+    });
+    ws.addEventListener('message', event => {
+      try {
+        const payload = JSON.parse(event.data) as FaceRecognitionWsResponse;
+        finalize(payload);
+      } catch (err) {
+        finalize(err, true);
+      }
+    });
+    ws.addEventListener('error', event => {
+      finalize(event, true);
+    });
+    ws.addEventListener('close', () => {
+      finalize(new Error('websocket closed before response'), true);
+    });
+  });
+};
+
+const checkFaceExistence = async (imageData: string, userId: number): Promise<FaceCheckResult> => {
+  if (typeof window === 'undefined' || typeof WebSocket === 'undefined') {
+    return { status: 'ok' };
+  }
+
+  try {
+    const response = await recognizeFace(imageData);
+    const matchedUserId = typeof response.data === 'number' ? response.data : null;
+    if (response.code === 200 && matchedUserId !== null) {
+      const message = response.msg || '该人脸已注册';
+      if (matchedUserId === userId) {
+        return { status: 'self', message };
+      }
+      return { status: 'other', matchedUserId, message };
+    }
+  } catch {
+    return { status: 'ok' };
+  }
+
+  return { status: 'ok' };
+};
 
 const setStatus = (msg: string, type: 'info' | 'success' | 'error' = 'info') => {
   statusMsg.value = msg;
   statusType.value = type;
 };
 
+const stopCamera = () => {
+  if (videoElement.value && videoElement.value.srcObject) {
+    const stream = videoElement.value.srcObject as MediaStream;
+    stream.getTracks().forEach(track => track.stop());
+  }
+  cameraActive.value = false;
+  countdownActive.value = false;
+  if (countdownTimer) {
+    clearTimeout(countdownTimer as number);
+    countdownTimer = null;
+  }
+};
+
 const startCamera = async () => {
   if (cameraActive.value || submitting.value) return;
 
   try {
-    const stream = await navigator.mediaDevices.getUserMedia({
-      video: true
-    });
+    const stream = await navigator.mediaDevices.getUserMedia({ video: true });
     if (videoElement.value) {
       videoElement.value.srcObject = stream;
       cameraActive.value = true;
@@ -44,6 +151,7 @@ const startCamera = async () => {
     }
   } catch (err) {
     setStatus('无法开启摄像头，请检查浏览器权限', 'error');
+    stopCamera();
   }
 };
 
@@ -52,53 +160,117 @@ const captureAndSendFrame = async () => {
 
   const canvas = document.createElement('canvas');
   const ctx = canvas.getContext('2d');
-  if (ctx && videoElement.value.videoWidth && videoElement.value.videoHeight) {
-    const targetWidth = 320;
-    const scale = targetWidth / videoElement.value.videoWidth;
-    canvas.width = targetWidth;
-    canvas.height = Math.floor(videoElement.value.videoHeight * scale);
 
-    ctx.drawImage(videoElement.value, 0, 0, canvas.width, canvas.height);
+  if (!ctx || !videoElement.value.videoWidth || !videoElement.value.videoHeight) return;
 
-    const imageData = canvas.toDataURL('image/jpeg', 0.85);
+  // 压缩图片
+  const targetWidth = 320;
+  const scale = targetWidth / videoElement.value.videoWidth;
+  canvas.width = targetWidth;
+  canvas.height = Math.floor(videoElement.value.videoHeight * scale);
+  ctx.drawImage(videoElement.value, 0, 0, canvas.width, canvas.height);
 
-    const userId = Number(authStore.userInfo.userId);
-    submitting.value = true;
-    setStatus('正在注册，请稍候...', 'info');
-    try {
-      await registerFaceInfo({ userId, file: imageData.split(',')[1] });
-      await addFaceInfo();
-      setStatus('注册人脸信息成功，即将关闭', 'success');
-      window.$message?.success('注册人脸信息成功');
+  const imgFull = canvas.toDataURL('image/jpeg', 0.85);
+  const base64 = imgFull.split(',')[1];
+  const userId = Number(authStore.userInfo.userId);
+
+  submitting.value = true;
+  setStatus('正在识别，请稍候...', 'info');
+
+  /** --------------------------------------------------
+   * ① 先识别（使用纯 base64，而不是 imgFull）
+   * -------------------------------------------------- */
+  let faceResult: FaceCheckResult = { status: 'ok' };
+  try {
+    faceResult = await checkFaceExistence(base64, userId); // ★ 修改点
+  } catch (_) {
+    faceResult = { status: 'ok' };
+  }
+
+  // 已是当前用户的脸 → 不允许重复注册
+  if (faceResult.status === 'self') {
+    window.$message?.success('该人脸已注册');
+    setStatus('该人脸已注册', 'success');
+    stopCamera();
+    submitting.value = false;
+    emit('success');
+    return;
+  }
+
+  // 是其他用户的脸 → 禁止注册
+  if (faceResult.status === 'other') {
+    window.$message?.error('该人脸已被其他用户使用');
+    setStatus('该人脸已被其他用户使用', 'error');
+    stopCamera();
+    submitting.value = false;
+    return;
+  }
+
+  /** --------------------------------------------------
+   * ② 没识别到 → 执行注册逻辑（仍使用纯 base64）
+   * -------------------------------------------------- */
+  setStatus('未识别到人脸，正在注册...', 'info');
+
+  let registerOk = false;
+
+  try {
+    const res = await registerFaceInfo({ userId, file: base64 });
+
+    registerOk = !!(
+      res?.code === 200 ||
+      res?.data === true ||
+      res?.data === 'true' ||
+      res?.data === 1
+    );
+
+    if (!registerOk) {
+      window.$message?.error(res?.message || res?.msg || '注册失败');
+      setStatus(res?.message || res?.msg || '注册失败', 'error');
       stopCamera();
-      emit('success');
-    } catch (e) {
-      setStatus('注册失败，请重试', 'error');
-      throw e;
-    } finally {
       submitting.value = false;
+      return;
     }
-  }
-};
 
-const stopCamera = () => {
-  if (videoElement.value && videoElement.value.srcObject) {
-    const stream = videoElement.value.srcObject as MediaStream;
-    const tracks = stream.getTracks();
-    tracks.forEach(track => track.stop());
-    cameraActive.value = false;
+  } catch (e: any) {
+    window.$message?.error('注册失败，请重试');
+    setStatus('注册失败，请重试', 'error');
+    stopCamera();
+    submitting.value = false;
+    return;
   }
-  countdownActive.value = false;
-  if (countdownTimer) {
-    clearTimeout(countdownTimer as number);
-    countdownTimer = null;
-  }
-};
 
-const restartCapture = async () => {
+  /** --------------------------------------------------
+   * ③ 注册成功 → addFaceInfo
+   * -------------------------------------------------- */
+  /** --------------------------------------------------
+   * ③ 注册成功 → addFaceInfo
+   * -------------------------------------------------- */
+  const addRes = await addFaceInfo();
+
+  const addOk =
+    addRes?.code === 200 ||
+    addRes?.data === true ||
+    addRes?.data === 'true' ||
+    addRes?.data === 1;
+
+  if (!addOk) {
+    window.$message?.error(addRes?.message || '同步人脸信息失败');
+    setStatus(addRes?.message || '同步人脸信息失败', 'error');
+    stopCamera();
+    submitting.value = false;
+    return;
+  }
+
+  window.$message?.success('注册成功');
+  setStatus('注册成功', 'success');
   stopCamera();
-  await startCamera();
+  submitting.value = false;
+  emit('success');
+
 };
+
+
+
 
 watch(
   () => props.active,
@@ -119,13 +291,8 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="camera-container" :class="{ pulse: countdownActive }">
-    <video ref="videoElement" class="video" autoplay playsinline muted :style="{ filter: videoFilter }"></video>
+    <video ref="videoElement" class="video" autoplay playsinline muted></video>
     <div class="status" :class="statusType">{{ statusMsg }}</div>
-  </div>
-  <div style="margin-top: 50px">
-    <AButton type="primary" size="large" shape="round" :loading="submitting || authStore.loginLoading" @click="restartCapture">
-      {{ cameraActive ? '重新识别人脸' : '重新开启摄像头' }}
-    </AButton>
   </div>
 </template>
 
@@ -148,29 +315,6 @@ onBeforeUnmount(() => {
     2px solid,
     #646cff;
   box-shadow: 0 4px 15px rgba(0, 0, 0, 0.3);
-}
-
-.error-message {
-  color: red;
-  text-align: center;
-  margin-top: 10px;
-}
-
-button {
-  position: absolute;
-  bottom: 20px;
-  left: 50%;
-  transform: translateX(-50%);
-  padding: 10px 20px;
-  background-color: #007bff;
-  color: white;
-  border: none;
-  border-radius: 5px;
-  cursor: pointer;
-}
-
-button:hover {
-  background-color: #0056b3;
 }
 
 .status {

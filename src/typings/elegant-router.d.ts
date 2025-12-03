@@ -38,13 +38,20 @@ declare module "@elegant-router/types" {
     "manage": "/manage";
     "manage_class": "/manage/class";
     "manage_college": "/manage/college";
+    "manage_library": "/manage/library";
+    "manage-reservation": "/manage/reservation";
     "manage_room": "/manage/library/room";
     "manage_school-manage": "/manage/school-manage";
+    "manage_school_class": "/manage/school-manage/class";
+    "manage_school_college": "/manage/school-manage/college";
     "manage_seat": "/manage/library/seat";
     "manage_user": "/manage/user";
     "manage_user-detail": "/manage/user-detail/:id";
-    "manage_user-manage": "/manage/user-manage";
-    "manage_library": "/manage/library";
+    "manage_user-manage": "/manage/user/user-manage";
+    "manage_user_admin": "/manage/user/user-manage/admin";
+    "manage_user_student": "/manage/user/user-manage/student";
+    "manage_user_teacher": "/manage/user/user-manage/teacher";
+    "my-reservation": "/my-reservation";
     "seat-reservation": "/seat-reservation";
     "user-center": "/user-center";
   };
@@ -97,6 +104,7 @@ declare module "@elegant-router/types" {
     | "iframe-page"
     | "login"
     | "manage"
+    | "my-reservation"
     | "seat-reservation"
     | "user-center"
   >;
@@ -125,12 +133,20 @@ declare module "@elegant-router/types" {
     | "home"
     | "manage_class"
     | "manage_college"
+    | "manage_library"
+    | "manage-reservation"
     | "manage_room"
+    | "manage_school_class"
+    | "manage_school_college"
     | "manage_school-manage"
     | "manage_seat"
+    | "manage_user_admin"
     | "manage_user-detail"
     | "manage_user-manage"
+    | "manage_user_student"
+    | "manage_user_teacher"
     | "manage_user"
+    | "my-reservation"
     | "seat-reservation"
     | "user-center"
   >;

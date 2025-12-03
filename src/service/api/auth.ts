@@ -24,11 +24,13 @@ export function deleteUser(userId: number) {
 }
 
 export function registerFaceInfo(data: any) {
+  // Use dev proxy by default to avoid CORS; override with VITE_FACE_API_URL if needed.
+  const baseURL = import.meta.env.VITE_FACE_API_URL || '/proxy-face-api';
   return request<Api.Auth.LoginToken>({
     url: '/register',
     method: 'post',
     data,
-    baseURL: 'http://localhost:8000'
+    baseURL
   });
 }
 
@@ -103,6 +105,22 @@ export function sendEmailCode(email: string) {
 /** Get user info */
 export function fetchGetUserInfo() {
   return request<Api.Auth.UserInfo>({ url: '/auth/getUserInfo' });
+}
+
+export function changePassword(data: { oldPassword: string; newPassword: string }) {
+  return request<boolean>({
+    url: '/auth/changePassword',
+    method: 'post',
+    data
+  });
+}
+
+export function resetPasswordByEmail(data: { email: string; code: string; newPassword: string }) {
+  return request<boolean>({
+    url: '/auth/resetPasswordByEmail',
+    method: 'post',
+    data
+  });
 }
 
 /**
