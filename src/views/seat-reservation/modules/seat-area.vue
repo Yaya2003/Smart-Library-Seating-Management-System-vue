@@ -224,7 +224,8 @@ function connectSeatSocket() {
     return;
   }
   closeSocket();
-  const url = `${wsBase}?roomId=${selectedRoomId.value}&date=${dateKey.value}&timeSlot=${timeSlot.value}`;
+  const viewerId = myUserId.value || 0;
+  const url = `${wsBase}?roomId=${selectedRoomId.value}&date=${dateKey.value}&timeSlot=${timeSlot.value}&userId=${viewerId}`;
   const ws = new WebSocket(url);
   ws.onmessage = event => {
     try {
@@ -267,7 +268,10 @@ function applySeatStatus(payload: any) {
   if (!seat) return;
 
   const seatId = seat.id;
-  const isMineWS = myUserId.value > 0 && Number(payload.userId) === myUserId.value;
+      const isMineWS =
+        payload.mine === true ||
+        (myUserId.value > 0 && Number(payload.userId) === myUserId.value) ||
+        myReservedSeatIds.value.has(seatId);
   const isOccupied = payload.status === 'PENDING' || payload.status === 'CHECKED_IN';
 
   // ==================================================
@@ -439,8 +443,9 @@ async function handleReserve() {
 
       selectedSeats.value = [];
       await loadActive();
-      await loadSeats();
-      await loadRooms();
+      // 统一走 reloadRoomsAndSeats：先房间再座位，最后由 syncMyReservedSeats 把“我的预约”标记为 3
+      await reloadRoomsAndSeats();
+
     }
   });
 }

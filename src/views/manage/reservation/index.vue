@@ -1,10 +1,12 @@
 <script lang="ts" setup>
 import { onMounted, reactive, ref, watch, computed } from 'vue';
+import type { SelectProps } from 'ant-design-vue';
 import { message, Modal, Tag } from 'ant-design-vue';
 import dayjs from 'dayjs';
 import type { Key } from 'ant-design-vue/es/table/interface';
 import { adminListReservations, adminBatchDeleteReservation, batchUpdateReservationStatus, batchSaveReservationAdmin } from '@/service/api/reservation';
 import { getFloors, getRoomsByFloor, getAllRooms } from '@/service/api/room';
+import { fetchClassList, fetchCollegeList } from '@/service/api';
 import { getSeatLayout } from '@/service/api/seat';
 
 defineOptions({ name: 'ManageReservation' });
@@ -16,6 +18,10 @@ const rooms = ref<any[]>([]);
 const floors = ref<number[]>([]);
 const floorValue = ref<number>();
 const seats = ref<any[]>([]);
+const collegeOptions = ref<SelectProps['options']>([]);
+const classOptions = ref<SelectProps['options']>([]);
+const collegeLoading = ref(false);
+const classLoading = ref(false);
 const selectedRowKeys = ref<Key[]>([]);
 const modalVisible = ref(false);
 const modalTitle = ref('新增预约');
@@ -42,7 +48,19 @@ const formModel = reactive<{
   status: 'PENDING'
 });
 
-const query = reactive<{ roomId?: number; date?: string; status?: string }>({});
+const query = reactive<{
+  roomId?: number;
+  date?: string;
+  status?: string;
+  className?: string;
+  department?: string;
+  collegeId?: number;
+  classId?: number;
+  gender?: string;
+  age?: number;
+  phone?: string;
+  email?: string;
+}>({});
 
 const timeSlots = [
   { label: '上午 08:00-12:00', value: 'MORNING' },
@@ -107,7 +125,13 @@ async function loadList() {
   const res = await adminListReservations({
     roomId: query.roomId,
     date: query.date,
-    status: query.status
+    status: query.status,
+    className: query.className,
+    department: query.department,
+    gender: query.gender,
+    age: query.age,
+    phone: query.phone,
+    email: query.email
   });
   const raw = (res.data || []) as any[];
 
@@ -368,6 +392,98 @@ const rowSelection = computed(() => ({
     selectedRowKeys.value = keys;
   }
 }));
+
+async function loadCollegeOptions(keyword = '') {
+  collegeLoading.value = true;
+  try {
+    const res = await fetchCollegeList({ current: 1, size: 10, collegeName: keyword || undefined });
+    const records = Array.isArray((res as any)?.records)
+      ? (res as any).records
+      : Array.isArray((res as any)?.data?.records)
+        ? (res as any).data.records
+        : [];
+    collegeOptions.value = (records || []).map(college => ({ label: college.collegeName, value: college.collegeId }));
+  } finally {
+    collegeLoading.value = false;
+  }
+}
+
+async function loadClassOptions(keyword = '') {
+  if (!query.collegeId) {
+    classOptions.value = [];
+    return;
+  }
+  classLoading.value = true;
+  try {
+    const res = await fetchClassList({
+      current: 1,
+      size: 10,
+      collegeId: query.collegeId,
+      className: keyword || undefined
+    });
+    const records = Array.isArray((res as any)?.records)
+      ? (res as any).records
+      : Array.isArray((res as any)?.data?.records)
+        ? (res as any).data.records
+        : [];
+    classOptions.value = (records || []).map(item => ({ label: item.className, value: item.classId }));
+  } finally {
+    classLoading.value = false;
+  }
+}
+
+function handleCollegeChange(value: number | undefined, option: any) {
+  query.collegeId = value;
+  if (!value) {
+    query.department = undefined;
+    return;
+  }
+  query.department = option?.label;
+  loadList();
+}
+
+function handleCollegeClear() {
+  query.department = undefined;
+  query.collegeId = undefined;
+  query.classId = undefined;
+  query.className = undefined;
+  classOptions.value = [];
+  loadList();
+}
+
+function handleCollegeOpen(open: boolean) {
+  if (open && !collegeOptions.value?.length) {
+    loadCollegeOptions();
+  }
+}
+
+function handleClassSearch(keyword: string) {
+  if (query.collegeId == null) {
+    window.$message?.warning('请选择学院后再搜索班级');
+    classOptions.value = [];
+    return;
+  }
+  loadClassOptions(keyword);
+}
+
+function handleClassChange(value: number | undefined, option: any) {
+  query.classId = value;
+  if (!value) {
+    query.className = undefined;
+  } else {
+    query.className = option?.label;
+  }
+  loadList();
+}
+
+function handleClassOpen(open: boolean) {
+  if (!open) return;
+  if (query.collegeId == null) {
+    window.$message?.warning('请选择学院后再选择班级');
+    return;
+  }
+  loadClassOptions();
+}
 </script>
 
 <template>
@@ -415,6 +531,64 @@ const rowSelection = computed(() => ({
         <AButton @click="handleBatch('BREACH', '违约')" :disabled="!selectedRowKeys.length">批量违约</AButton>
         <AButton danger @click="handleBatchDelete" :disabled="!selectedRowKeys.length">批量删除</AButton>
       </div>
+      <div class="flex gap-12px mb-12px flex-wrap">
+        <ASelect
+          v-model:value="query.collegeId"
+          show-search
+          :filter-option="false"
+          allow-clear
+          option-label-prop="label"
+          :options="collegeOptions"
+          :loading="collegeLoading"
+          placeholder="学院"
+          style="width: 180px"
+          @search="loadCollegeOptions"
+          @dropdownVisibleChange="handleCollegeOpen"
+          @change="handleCollegeChange"
+          @clear="handleCollegeClear"
+        />
+        <ASelect
+          v-model:value="query.classId"
+          show-search
+          :filter-option="false"
+          allow-clear
+          option-label-prop="label"
+          :options="classOptions"
+          :loading="classLoading"
+          :not-found-content="query.collegeId ? '暂无相关班级' : '请选择学院后再搜索班级'"
+          placeholder="班级"
+          style="width: 180px"
+          @search="handleClassSearch"
+          @dropdownVisibleChange="handleClassOpen"
+          @change="handleClassChange"
+        />
+        <ASelect
+          v-model:value="query.gender"
+          allow-clear
+          placeholder="性别"
+          style="width: 120px"
+          @change="loadList"
+        >
+          <ASelectOption value="1">男</ASelectOption>
+          <ASelectOption value="2">女</ASelectOption>
+        </ASelect>
+        <AInput
+          v-model:value="query.phone"
+          allow-clear
+          placeholder="手机号"
+          style="width: 180px"
+          @pressEnter="loadList"
+          @blur="loadList"
+        />
+        <AInput
+          v-model:value="query.email"
+          allow-clear
+          placeholder="邮箱"
+          style="width: 220px"
+          @pressEnter="loadList"
+          @blur="loadList"
+        />
+      </div>
 
       <ATable
         :data-source="tableData"
@@ -445,6 +619,18 @@ const rowSelection = computed(() => ({
             {{ formatDate(text) }}
           </template>
         </ATableColumn>
+        <ATableColumn title="班级" key="className" data-index="className" />
+        <ATableColumn title="性别" key="gender" data-index="gender">
+          <template #default="{ text }">
+            <span v-if="text === '1'">男</span>
+            <span v-else-if="text === '2'">女</span>
+            <span v-else>{{ text }}</span>
+          </template>
+        </ATableColumn>
+       
+        <ATableColumn title="手机号" key="phone" data-index="phone" />
+        <ATableColumn title="邮箱" key="email" data-index="email" />
+        <ATableColumn title="学院" key="department" data-index="department" />
         <ATableColumn title="操作" key="actions" :width="200">
           <template #default="{ record }">
             <a style="margin-right: 12px" @click="openEdit(record)">编辑</a>

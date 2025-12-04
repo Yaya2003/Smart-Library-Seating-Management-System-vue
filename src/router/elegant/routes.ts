@@ -51,6 +51,18 @@ export const generatedRoutes: GeneratedRoute[] = [
     }
   },
   {
+    name: 'statistics',
+    path: '/statistics',
+    component: 'layout.base$view.statistics',
+    meta: {
+      title: 'statistics',
+      i18nKey: 'route.statistics',
+      icon: 'ant-design:bar-chart-outlined',
+      order: 2,
+      roles: ['R_ADMIN']
+    }
+  },
+  {
     name: 'iframe-page',
     path: '/iframe-page/:url',
     component: 'layout.base$view.iframe-page',

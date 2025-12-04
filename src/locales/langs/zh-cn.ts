@@ -181,6 +181,7 @@ const local: App.I18n.Schema = {
     manage_seat: '座位管理',
     'seat-reservation': '座位预约',
     'my-reservation': '我的预约',
+    statistics: '数据统计',
     user_manage: '用户管理',
     user_manage_student: '学生管理',
     user_manage_teacher: '老师管理',
@@ -369,7 +370,8 @@ const local: App.I18n.Schema = {
         }
       },
       menu: {
-        home: '首页',
+    home: '首页',
+    statistics: '数据统计',
         title: '菜单列表',
         id: 'ID',
         parentId: '父级菜单ID',

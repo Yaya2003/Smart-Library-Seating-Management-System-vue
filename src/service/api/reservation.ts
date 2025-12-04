@@ -63,8 +63,8 @@ export function getViolationCount() {
 export function adminListReservations(params?: any) {
   return request<any>({
     url: '/reservation/admin/list',
-    method: 'get',
-    params
+    method: 'post',
+    data: params
   });
 }
 

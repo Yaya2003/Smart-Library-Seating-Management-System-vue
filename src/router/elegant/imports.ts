@@ -25,6 +25,7 @@ export const views: Record<LastLevelRouteKey, RouteComponent | (() => Promise<Ro
   manage_college: () => import("@/views/manage/college/index.vue"),
   manage_library: () => import("@/views/manage/library/index.vue"),
   manage_reservation: () => import("@/views/manage/reservation/index.vue"),
+  statistics: () => import("@/views/statistics/index.vue"),
   manage_room: () => import("@/views/manage/room/index.vue"),
   "manage_school-manage": () => import("@/views/manage/school-manage/index.vue"),
   manage_seat: () => import("@/views/manage/seat/index.vue"),
