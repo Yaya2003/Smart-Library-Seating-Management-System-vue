@@ -101,8 +101,9 @@ export const request = createFlatRequest<App.Service.Response, RequestInstanceSt
 
       // get backend error message and code
       if (error.code === BACKEND_ERROR_CODE) {
-        message = error.response?.data?.msg || message;
-        backendErrorCode = String(error.response?.data?.code) || '';
+        const backend = error.response?.data as any;
+        message = backend?.message || backend?.msg || message;
+        backendErrorCode = String(backend?.code ?? '') || '';
       }
 
       // the error message is displayed in the modal

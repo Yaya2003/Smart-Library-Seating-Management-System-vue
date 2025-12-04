@@ -1,5 +1,5 @@
 <script lang="ts" setup>
-import { onMounted, ref, onBeforeUnmount } from 'vue';
+import { onMounted, ref, onBeforeUnmount, nextTick } from 'vue';
 import { message, Modal, Tag } from 'ant-design-vue';
 import dayjs from 'dayjs';
 import { BrowserMultiFormatReader, IScannerControls } from '@zxing/browser';
@@ -9,10 +9,13 @@ import {
   getReservationList,
   getViolationCount
 } from '@/service/api/reservation';
+import { useAuthStore } from '@/store/modules/auth';
 
 defineOptions({
   name: 'MyReservation'
 });
+
+const authStore = useAuthStore();
 
 const loading = ref(false);
 const list = ref<any[]>([]);
@@ -25,15 +28,28 @@ const pagination = ref({
   showSizeChanger: true,
   showQuickJumper: true
 });
+
 const checkinModalVisible = ref(false);
+const faceModalVisible = ref(false);
 const violationCount = ref(0);
-const checkinForm = ref<{ reservationId?: number; seatId?: number; qrToken?: string }>({});
+
+const checkinForm = ref<{
+  reservationId?: number;
+  seatId?: number;
+  qrToken?: string;
+}>({});
 
 const videoRef = ref<HTMLVideoElement | null>(null);
+const faceVideoRef = ref<HTMLVideoElement | null>(null);
+
 const scanning = ref(false);
 const submitting = ref(false);
-let mediaStream: MediaStream | null = null;
+let qrMediaStream: MediaStream | null = null;
+let faceMediaStream: MediaStream | null = null;
 let rafId: number | null = null;
+let faceTimerId: number | null = null;
+let scanStopping = false;
+let isComponentMounted = true;
 
 const barcodeSupported = typeof (window as any).BarcodeDetector !== 'undefined';
 const detector = barcodeSupported ? new (window as any).BarcodeDetector({ formats: ['qr_code'] }) : null;
@@ -41,13 +57,60 @@ const detector = barcodeSupported ? new (window as any).BarcodeDetector({ format
 let zxingReader: BrowserMultiFormatReader | null = null;
 let zxingControls: IScannerControls | null = null;
 
+type FaceRecognitionWsResponse = {
+  code: number;
+  msg?: string;
+  data?: number | null;
+  score?: number | null;
+};
+
+function getFaceWsUrl() {
+  const env = import.meta.env as Record<string, string | undefined>;
+  if (env.VITE_FACE_WS_URL) return env.VITE_FACE_WS_URL;
+  const origin = window.location.origin;
+  const protocol = origin.startsWith('https') ? 'wss' : 'ws';
+  return `${origin.replace(/^https?/, protocol)}/proxy-face-ws/recognize`;
+}
+
+function recognizeFace(imageBase64: string): Promise<FaceRecognitionWsResponse> {
+  const url = getFaceWsUrl();
+  if (!url) return Promise.reject(new Error('人脸识别 WebSocket 地址不可用'));
+
+  return new Promise((resolve, reject) => {
+    const ws = new WebSocket(url);
+    let settled = false;
+
+    const finalize = (payload: FaceRecognitionWsResponse | unknown, isError = false) => {
+      if (settled) return;
+      settled = true;
+      try {
+        if (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING) {
+          ws.close();
+        }
+      } catch {}
+      if (isError) reject(payload);
+      else resolve(payload as FaceRecognitionWsResponse);
+    };
+
+    ws.addEventListener('open', () => ws.send(imageBase64));
+    ws.addEventListener('message', event => {
+      try {
+        const payload = JSON.parse(event.data) as FaceRecognitionWsResponse;
+        finalize(payload);
+      } catch (err) {
+        finalize(err, true);
+      }
+    });
+    ws.addEventListener('error', event => finalize(event, true));
+  });
+}
+
 function extractToken(raw: string) {
   if (!raw) return '';
   try {
     const url = new URL(raw);
     return url.searchParams.get('token') || raw;
   } catch {
-    // raw is not a URL, return as-is
     return raw;
   }
 }
@@ -78,50 +141,91 @@ function formatDate(text: any) {
   return parsed.isValid() ? parsed.format('YYYY-MM-DD HH:mm') : '';
 }
 
+function canCancel(record: any) {
+  if (!record.date || !record.timeSlot) return false;
+
+  const now = dayjs();
+  const today = now.format('YYYY-MM-DD');
+
+  if (record.date === today) {
+    const timeSlot = record.timeSlot;
+    const currentHour = now.hour();
+
+    const slotStartTimes: Record<string, number> = {
+      MORNING: 8,
+      AFTERNOON: 12.5,
+      EVENING: 18
+    };
+
+    const slotStartHour = slotStartTimes[timeSlot];
+    if (slotStartHour !== undefined) {
+      const currentMinutes = now.hour() * 60 + now.minute();
+      const slotStartMinutes = Math.floor(slotStartHour) * 60 + (slotStartHour % 1) * 60;
+      return slotStartMinutes - currentMinutes > 30;
+    }
+  }
+
+  return true;
+}
+
 async function loadList() {
+  if (!isComponentMounted) return;
+
   loading.value = true;
-  const res = await getReservationList();
-  const raw = (res.data || []) as any[];
+  try {
+    const res = await getReservationList();
+    const raw = (res.data || []) as any[];
 
-  // 默认按日期 + 时间段 + 创建时间倒序，让最新的在前面
-  raw.sort((a, b) => {
-    const dateA = a.date || '';
-    const dateB = b.date || '';
-    if (dateA !== dateB) return dateA > dateB ? -1 : 1;
+    raw.sort((a, b) => {
+      const dateA = a.date || '';
+      const dateB = b.date || '';
+      if (dateA !== dateB) return dateA > dateB ? -1 : 1;
 
-    const slotOrder: Record<string, number> = { MORNING: 1, AFTERNOON: 2, EVENING: 3 };
-    const slotA = slotOrder[a.timeSlot] ?? 0;
-    const slotB = slotOrder[b.timeSlot] ?? 0;
-    if (slotA !== slotB) return slotB - slotA;
+      const slotOrder: Record<string, number> = { MORNING: 1, AFTERNOON: 2, EVENING: 3 };
+      const slotA = slotOrder[a.timeSlot] ?? 0;
+      const slotB = slotOrder[b.timeSlot] ?? 0;
+      if (slotA !== slotB) return slotB - slotA;
 
-    const tA = a.createAt || a.expiresAt || '';
-    const tB = b.createAt || b.expiresAt || '';
-    return tA > tB ? -1 : 1;
-  });
+      const tA = a.createAt || a.expiresAt || '';
+      const tB = b.createAt || b.expiresAt || '';
+      return tA > tB ? -1 : 1;
+    });
 
-  list.value = raw;
-  pagination.value.total = raw.length;
+    list.value = raw;
+    pagination.value.total = raw.length;
 
-  const { current, pageSize } = pagination.value;
-  const start = (current - 1) * pageSize;
-  const end = start + pageSize;
-  groupedList.value = raw.slice(start, end);
-  loading.value = false;
+    const { current, pageSize } = pagination.value;
+    groupedList.value = raw.slice((current - 1) * pageSize, current * pageSize);
+  } catch (error) {
+    console.error('加载预约列表失败:', error);
+    if (error?.message) {
+      message.error(error.message);
+    }
+  } finally {
+    loading.value = false;
+  }
 }
 
 function handleTableChange(p: any) {
-  pagination.value = { ...pagination.value, ...p };
+  if (!isComponentMounted) return;
 
-  const raw = list.value || [];
+  pagination.value = { ...pagination.value, ...p };
   const { current, pageSize } = pagination.value;
-  const start = (current - 1) * pageSize;
-  const end = start + pageSize;
-  groupedList.value = raw.slice(start, end);
+  groupedList.value = list.value.slice((current - 1) * pageSize, current * pageSize);
 }
 
 async function loadViolation() {
-  const res = await getViolationCount();
-  violationCount.value = res.data || 0;
+  if (!isComponentMounted) return;
+
+  try {
+    const res = await getViolationCount();
+    violationCount.value = res.data || 0;
+  } catch (error) {
+    console.error('加载违约次数失败:', error);
+    if (error?.message) {
+      message.error(error.message);
+    }
+  }
 }
 
 async function handleCancel(record: any) {
@@ -130,130 +234,350 @@ async function handleCancel(record: any) {
     content: '确认取消这条预约？开始后不可取消。',
     async onOk() {
       if (!record.reservationId) return;
-      await cancelReservationByUser(record.reservationId);
-      message.success('已取消预约');
-      loadList();
+      try {
+        await cancelReservationByUser(record.reservationId);
+        message.success('已取消预约');
+        loadList();
+      } catch (error) {
+        console.error('取消预约失败:', error);
+        if (error?.message) {
+          message.error(error.message);
+        } else {
+          message.error('取消预约失败');
+        }
+      }
     }
   });
 }
 
 function openCheckin(record: any) {
-  const firstReservationId = record.reservationId;
-  const firstSeatId = record.seatId;
-
-  checkinForm.value = {
-    reservationId: firstReservationId,
-    seatId: firstSeatId,
-    qrToken: ''
-  };
+  checkinForm.value = { reservationId: record.reservationId, seatId: record.seatId, qrToken: '' };
   checkinModalVisible.value = true;
-  startScan();
+  faceModalVisible.value = false;
+
+  nextTick(() => {
+    startScan();
+  });
 }
 
 async function submitCheckin(auto = false) {
   const normalizedToken = extractToken(checkinForm.value.qrToken || '');
-  checkinForm.value.qrToken = normalizedToken;
   if (!normalizedToken) {
     message.error('请先扫码或填写二维码 token');
     return;
   }
+
+  checkinForm.value.qrToken = normalizedToken;
   if (submitting.value) return;
 
   submitting.value = true;
 
   try {
-    await checkinReservation(checkinForm.value as any);
-    message.success(auto ? '扫码成功，已自动完成签到' : '签到成功');
     checkinModalVisible.value = false;
-    stopScan();
-    loadList();
+    faceModalVisible.value = true;
+    await nextTick();
+    await startFaceRecognitionAndCheckin(auto);
   } catch (error) {
-    console.warn('签到失败', error);
-    message.error(auto ? '自动签到失败，请重试或手动提交' : '签到失败');
+    console.error('签到失败:', error);
+    if (error?.message) {
+      message.error(error.message);
+    } else {
+      message.error('签到失败，请重试');
+    }
+    faceModalVisible.value = false;
+    checkinModalVisible.value = true;
   } finally {
     submitting.value = false;
   }
 }
 
-async function openCameraStream() {
-  const preferRear: MediaStreamConstraints = { video: { facingMode: { ideal: 'environment' } } };
+async function doCheckinRequest(auto = false) {
+  console.log('执行签到请求，参数:', checkinForm.value);
 
   try {
-    return await navigator.mediaDevices.getUserMedia(preferRear);
+    // 调用签到API - 会自动显示消息（成功或失败）
+    const response = await checkinReservation(checkinForm.value as any);
+
+    // 如果能执行到这里，说明签到成功（code === 200）
+    console.log('签到成功，响应:', response);
+
+    // 关闭模态框
+    checkinModalVisible.value = false;
+    faceModalVisible.value = false;
+
+    // 刷新列表
+    loadList();
+
+    return response;
   } catch (error) {
-    console.warn('后置摄像头不可用，尝试前置摄像头', error);
-    return await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' } });
+    console.error('签到请求失败详情:', error);
+    // 错误消息已经在 checkinReservation 中自动显示了
+
+    // 界面切换逻辑
+    faceModalVisible.value = false;
+    checkinModalVisible.value = true;
+
+    throw error;
+  } finally {
+    stopAllCameras();
   }
 }
 
-async function handleScanSuccess(token: string) {
-  const normalizedToken = extractToken(token);
+async function startFaceRecognitionAndCheckin(auto = false) {
+  // 先停止所有摄像头
+  stopAllCameras();
+
+  let infoMessageKey: string | null = null;
+
+  try {
+    // 使用前置摄像头进行人脸识别
+    faceMediaStream = await navigator.mediaDevices.getUserMedia({
+      video: {
+        facingMode: 'user',
+        width: { ideal: 1280 },
+        height: { ideal: 720 }
+      }
+    });
+  } catch (error) {
+    console.error('前置摄像头访问失败:', error);
+    message.error('无法访问前置摄像头，请检查权限');
+    faceModalVisible.value = false;
+    checkinModalVisible.value = true;
+    return;
+  }
+
+  const video = faceVideoRef.value;
+  if (!video) {
+    message.error('人脸识别窗口未就绪，请稍后重试');
+    faceModalVisible.value = false;
+    checkinModalVisible.value = true;
+    return;
+  }
+
+  video.setAttribute('playsinline', 'true');
+  video.muted = true;
+  video.srcObject = faceMediaStream;
+
+  try {
+    await video.play();
+  } catch (error) {
+    console.error('视频播放失败:', error);
+    message.error('视频播放失败，请重试');
+    faceModalVisible.value = false;
+    checkinModalVisible.value = true;
+    return;
+  }
+
+  if (!video.videoWidth || !video.videoHeight) {
+    try {
+      await new Promise<void>((resolve, reject) => {
+        const timeout = setTimeout(() => reject(new Error('视频加载超时')), 5000);
+        video.addEventListener('loadedmetadata', () => {
+          clearTimeout(timeout);
+          resolve();
+        }, { once: true });
+        video.addEventListener('error', (e) => {
+          clearTimeout(timeout);
+          reject(e);
+        }, { once: true });
+      });
+    } catch (error) {
+      console.error('视频元数据加载失败:', error);
+      message.error('视频加载失败，请重试');
+      faceModalVisible.value = false;
+      checkinModalVisible.value = true;
+      return;
+    }
+  }
+
+  const canvas = document.createElement('canvas');
+  const ctx = canvas.getContext('2d');
+  if (!ctx) {
+    message.error('无法读取摄像内容，请稍后重试');
+    faceModalVisible.value = false;
+    checkinModalVisible.value = true;
+    return;
+  }
+
+  const targetWidth = 640;
+  const scale = targetWidth / video.videoWidth;
+  canvas.width = targetWidth;
+  canvas.height = Math.floor(video.videoHeight * scale);
+  ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+
+  try {
+    const res = await recognizeFace(canvas.toDataURL('image/jpeg', 0.85).split(',')[1]);
+
+    // 识别完成，先关闭提示
+    if (infoMessageKey) {
+      message.destroy(infoMessageKey);
+      infoMessageKey = null;
+    }
+
+    const matchedUserId = typeof res.data === 'number' ? res.data : null;
+    const currentUserId = Number(authStore.userInfo.userId || 0);
+
+    if (res.code === 200 && matchedUserId === currentUserId) {
+      // 人脸识别成功，执行签到
+      await doCheckinRequest(auto);
+    } else {
+      // 人脸识别失败
+      const failMessage = res.msg || '人脸识别失败，请重试';
+      message.error(failMessage);
+      faceModalVisible.value = false;
+      checkinModalVisible.value = true;
+    }
+  } catch (error) {
+    console.error('人脸识别失败:', error);
+
+    // 发生错误，先关闭提示
+    if (infoMessageKey) {
+      message.destroy(infoMessageKey);
+      infoMessageKey = null;
+    }
+
+    // 只显示非API错误的通用消息
+    if (!error.code) {
+      message.error('人脸识别失败，请重试');
+    }
+    faceModalVisible.value = false;
+    checkinModalVisible.value = true;
+  } finally {
+    // 确保提示被关闭
+    if (infoMessageKey) {
+      message.destroy(infoMessageKey);
+      infoMessageKey = null;
+    }
+    stopAllCameras();
+  }
+}
+
+async function handleScanSuccessAfterQr(raw: string) {
+  if (!isComponentMounted) return;
+
+  const normalizedToken = extractToken(raw);
   if (!normalizedToken) return;
+
   scanning.value = false;
-  stopScan();
   checkinForm.value.qrToken = normalizedToken;
-  message.success('扫码成功，正在为您签到...');
-  await submitCheckin(true);
+  stopScan();
+
+  message.success('扫码成功，3 秒后启动人脸识别...');
+
+  if (faceTimerId) clearTimeout(faceTimerId);
+  faceTimerId = window.setTimeout(async () => {
+    if (!isComponentMounted) return;
+
+    checkinModalVisible.value = false;
+    faceModalVisible.value = true;
+    await nextTick();
+    await startFaceRecognitionAndCheckin(true);
+  }, 3000);
 }
 
 async function startScan() {
+  if (!isComponentMounted) return;
+
   stopScan();
   if (scanning.value) return;
-
   scanning.value = true;
 
   try {
-    mediaStream = await openCameraStream();
+    qrMediaStream = await navigator.mediaDevices.getUserMedia({
+      video: {
+        facingMode: { ideal: 'environment' },
+        width: { ideal: 1920 },
+        height: { ideal: 1080 }
+      }
+    });
   } catch (error) {
+    console.error('摄像头访问失败:', error);
     scanning.value = false;
-    console.warn('摄像头打开失败', error);
     message.error('无法访问摄像头，请检查权限或使用 HTTPS');
     return;
   }
 
-  if (videoRef.value) {
+  if (videoRef.value && qrMediaStream) {
     videoRef.value.setAttribute('playsinline', 'true');
     videoRef.value.muted = true;
-    videoRef.value.srcObject = mediaStream;
-    await videoRef.value.play();
+    videoRef.value.srcObject = qrMediaStream;
+
+    try {
+      await videoRef.value.play();
+    } catch (error) {
+      console.error('视频播放失败:', error);
+      scanning.value = false;
+      stopScan();
+      return;
+    }
   }
 
   if (barcodeSupported) {
-    scanLoop();
+    return scanLoop();
+  }
+
+  try {
+    zxingReader = new BrowserMultiFormatReader();
+    if (videoRef.value) {
+      zxingControls = await zxingReader.decodeFromVideoDevice(undefined, videoRef.value, async (result, _, controls) => {
+        if (result?.getText()) {
+          zxingControls = controls;
+          await handleScanSuccessAfterQr(result.getText());
+        }
+      });
+    }
+  } catch (error) {
+    console.error('扫描失败:', error);
+    scanning.value = false;
+    stopScan();
+    message.error('扫描失败，请检查网络或摄像头');
+  }
+}
+
+async function scanLoop() {
+  if (!isComponentMounted || !scanning.value || !videoRef.value || !detector) {
     return;
   }
 
-  // ZXing 扫码方案
   try {
-    zxingReader = new BrowserMultiFormatReader();
-    zxingControls = await zxingReader.decodeFromVideoDevice(
-      undefined,
-      videoRef.value as HTMLVideoElement,
-      async (result, err, controls) => {
-        if (result && result.getText()) {
-          zxingControls = controls;
-          await handleScanSuccess(result.getText());
-        }
-      }
-    );
+    const results = await detector.detect(videoRef.value);
+    if (results?.length && results[0].rawValue) {
+      await handleScanSuccessAfterQr(results[0].rawValue);
+      return;
+    }
   } catch (error) {
-    console.warn('ZXing 扫码失败', error);
-    scanning.value = false;
-    message.error('扫描失败，请检查摄像头权限或网络环境');
-    stopScan();
+    // 忽略检测错误，继续扫描
+  }
+
+  if (scanning.value) {
+    rafId = requestAnimationFrame(scanLoop);
   }
 }
 
 function stopScan() {
+  if (scanStopping) return;
+  scanStopping = true;
+
+  if (faceTimerId) {
+    clearTimeout(faceTimerId);
+    faceTimerId = null;
+  }
+
   if (zxingControls) {
-    zxingControls.stop();
+    try {
+      zxingControls.stop?.();
+    } catch (error) {
+      console.error('停止 ZXing 控制失败:', error);
+    }
     zxingControls = null;
   }
+
   if (zxingReader) {
-    if (typeof zxingReader.reset === 'function') {
-      zxingReader.reset();
-    } else if (typeof (zxingReader as any).close === 'function') {
-      (zxingReader as any).close();
+    try {
+      zxingReader.reset?.();
+    } catch (error) {
+      console.error('重置 ZXing 阅读器失败:', error);
     }
     zxingReader = null;
   }
@@ -262,78 +586,57 @@ function stopScan() {
     cancelAnimationFrame(rafId);
     rafId = null;
   }
-  if (mediaStream) {
-    mediaStream.getTracks().forEach(t => t.stop());
-    mediaStream = null;
+
+  if (qrMediaStream) {
+    qrMediaStream.getTracks().forEach(track => {
+      try {
+        track.stop();
+      } catch (error) {
+        console.error('停止摄像头轨道失败:', error);
+      }
+    });
+    qrMediaStream = null;
   }
+
+  if (videoRef.value) {
+    videoRef.value.srcObject = null;
+  }
+
   scanning.value = false;
+  scanStopping = false;
 }
 
-async function scanLoop() {
-  if (!scanning.value || !videoRef.value || !detector) return;
-  try {
-    const results = await detector.detect(videoRef.value);
-    if (results && results.length && results[0].rawValue) {
-      await handleScanSuccess(results[0].rawValue);
-      return;
-    }
-  } catch {
-    // continue
+function stopFaceCamera() {
+  if (faceMediaStream) {
+    faceMediaStream.getTracks().forEach(track => {
+      try {
+        track.stop();
+      } catch (error) {
+        console.error('停止人脸识别摄像头轨道失败:', error);
+      }
+    });
+    faceMediaStream = null;
   }
-  rafId = requestAnimationFrame(scanLoop);
+
+  if (faceVideoRef.value) {
+    faceVideoRef.value.srcObject = null;
+  }
 }
 
-const recordKey = (row: any) => row.reservationId;
-
-function slotStartTime(slot?: string) {
-  const map: Record<string, string> = {
-    MORNING: '08:00',
-    AFTERNOON: '12:30',
-    EVENING: '18:00'
-  };
-  return map[slot || ''] || '';
-}
-
-function canCancel(record: any) {
-  if (!record || record.status !== 'PENDING') return false;
-
-  const now = dayjs();
-  const dateStr = record.date as string | undefined;
-  const slot = record.timeSlot as string | undefined;
-  if (!dateStr || !slot) return true;
-
-  const startTime = slotStartTime(slot);
-  if (!startTime) return true;
-
-  const slotStart = dayjs(`${dateStr} ${startTime}`);
-  const slotBasedExpire = slotStart.add(30, 'minute');
-
-  const expiresAt = record.expiresAt ? dayjs(record.expiresAt) : null;
-  const advanceReservation = expiresAt && expiresAt.isValid() && expiresAt.isSame(slotBasedExpire);
-
-  if (advanceReservation) {
-    // 提前预约：必须在开始前 >=10 分钟取消
-    const lastCancelTime = slotStart.subtract(10, 'minute');
-    return !now.isAfter(lastCancelTime);
-  }
-
-  const created = record.createAt ? dayjs(record.createAt) : null;
-  if (created && created.isValid()) {
-    // 网站即时预约：开始时间视为预约后 30 分钟；提前 10 分钟即“预约后 20 分钟”
-    const lastCancelTime = created.add(20, 'minute');
-    return !now.isAfter(lastCancelTime);
-  }
-
-  return true;
+function stopAllCameras() {
+  stopScan();
+  stopFaceCamera();
 }
 
 onMounted(() => {
+  isComponentMounted = true;
   loadList();
   loadViolation();
 });
 
 onBeforeUnmount(() => {
-  stopScan();
+  isComponentMounted = false;
+  stopAllCameras();
 });
 </script>
 
@@ -347,47 +650,40 @@ onBeforeUnmount(() => {
       <ATable
         :data-source="groupedList"
         :loading="loading"
-        :row-key="recordKey"
+        :row-key="(record: any) => record.reservationId || record.id"
         :pagination="pagination"
         @change="handleTableChange"
         :scroll="{ x: 'max-content', y: 360 }"
       >
-        <ATableColumn title="日期" key="date" data-index="date" />
-
-        <ATableColumn title="时间段" key="timeSlot" data-index="timeSlot">
+        <ATableColumn title="日期" dataIndex="date" />
+        <ATableColumn title="时间段" dataIndex="timeSlot">
           <template #default="{ text }">
             {{ timeSlotLabel(text) }}
           </template>
         </ATableColumn>
-
-        <ATableColumn title="阅览室" key="roomName" data-index="roomName" />
-
-        <ATableColumn title="座位" key="seatName" data-index="seatName" />
-
-        <ATableColumn title="状态" key="status" data-index="status">
+        <ATableColumn title="阅览室" dataIndex="roomName" />
+        <ATableColumn title="座位" dataIndex="seatName" />
+        <ATableColumn title="状态" dataIndex="status">
           <template #default="{ text }">
             <Tag :color="statusTag(text).color">{{ statusTag(text).text }}</Tag>
           </template>
         </ATableColumn>
-
-        <ATableColumn title="创建时间" key="createAt" data-index="createAt">
+        <ATableColumn title="创建时间" dataIndex="createAt">
           <template #default="{ text }">
             {{ formatDate(text) }}
           </template>
         </ATableColumn>
-
-        <ATableColumn title="操作" key="actions">
+        <ATableColumn title="操作">
           <template #default="{ record }">
             <template v-if="record.status === 'PENDING'">
               <a style="margin-right: 12px" @click="openCheckin(record)">扫码签到</a>
               <a v-if="canCancel(record)" @click="handleCancel(record)">取消</a>
-              <span v-else style="color: #999">距开始不足 10 分钟，无法取消</span>
+              <span v-else style="color: #999">距开始不足 30 分钟，无法取消</span>
             </template>
 
             <span v-else-if="record.status === 'BREACH'" style="color: #faad14">已违约</span>
             <span v-else-if="record.status === 'RELEASED'" style="color: #999">已释放</span>
             <span v-else-if="record.status === 'CANCELLED'" style="color: #999">已取消</span>
-
             <span v-else>-</span>
           </template>
         </ATableColumn>
@@ -400,31 +696,46 @@ onBeforeUnmount(() => {
       @ok="submitCheckin"
       ok-text="签到"
       cancel-text="关闭"
-      @cancel="stopScan"
-      destroy-on-close
+      @cancel="stopAllCameras"
+      :destroyOnClose="true"
+      :maskClosable="false"
     >
       <div>
         <div class="video-wrapper">
           <video ref="videoRef" autoplay playsinline muted class="video"></video>
         </div>
-
         <div class="text-12px text-gray-500 mt-8px">
-          将座位二维码对准摄像头，识别成功会自动完成签到。
-          当前使用：{{ barcodeSupported ? '浏览器原生扫码' : 'ZXing 兼容扫描' }}
+          将座位二维码对准摄像头，识别成功会自动填入 token。<br>
+          当前使用：{{ barcodeSupported ? '浏览器原生扫码' : 'ZXing 兼容扫描' }}<br>
+          摄像头：后置摄像头
         </div>
       </div>
 
       <AForm layout="vertical" class="mt-8px">
         <AFormItem label="二维码 token（扫码失败可手动填写）">
-          <AInput
-            v-model:value="checkinForm.qrToken"
-            placeholder="扫码成功将自动填入"
-          />
+          <AInput v-model:value="checkinForm.qrToken" placeholder="扫码成功将自动填入" />
         </AFormItem>
       </AForm>
 
       <p class="text-gray-500 text-12px mt-8px">
-        提示：需在预约开始后 30 分钟内签到，超时将自动释放并计入违约次数。
+        提示：需在预约开始后 30 分钟内签到，否则将自动释放并计入违约次数。
+      </p>
+    </AModal>
+
+    <AModal
+      v-model:open="faceModalVisible"
+      title="人脸识别"
+      :footer="null"
+      @cancel="stopAllCameras"
+      :destroyOnClose="true"
+      :maskClosable="false"
+    >
+      <div class="video-wrapper">
+        <video ref="faceVideoRef" autoplay playsinline muted class="video"></video>
+      </div>
+      <p class="text-gray-500 text-12px mt-8px">
+        请正对前置摄像头完成本人脸识别，通过后将自动完成签到。<br>
+        摄像头：前置摄像头
       </p>
     </AModal>
   </div>
