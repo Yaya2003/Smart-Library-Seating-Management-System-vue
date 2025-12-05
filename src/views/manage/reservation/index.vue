@@ -1,11 +1,16 @@
 <script lang="ts" setup>
-import { onMounted, reactive, ref, watch, computed } from 'vue';
+import { computed, onMounted, reactive, ref, watch } from 'vue';
 import type { SelectProps } from 'ant-design-vue';
-import { message, Modal, Tag, Input } from 'ant-design-vue';
+import { Input, Modal, Tag, message } from 'ant-design-vue';
 import dayjs from 'dayjs';
 import type { Key } from 'ant-design-vue/es/table/interface';
-import { adminListReservations, adminBatchDeleteReservation, batchUpdateReservationStatus, batchSaveReservationAdmin } from '@/service/api/reservation';
-import { getFloors, getRoomsByFloor, getAllRooms } from '@/service/api/room';
+import {
+  adminBatchDeleteReservation,
+  adminListReservations,
+  batchSaveReservationAdmin,
+  batchUpdateReservationStatus
+} from '@/service/api/reservation';
+import { getAllRooms, getFloors, getRoomsByFloor } from '@/service/api/room';
 import { fetchClassList, fetchCollegeList } from '@/service/api';
 import { listSeats } from '@/service/api/seat';
 
@@ -330,9 +335,8 @@ async function handleDelete(record: any) {
     content: '确认删除该预约吗？',
     async onOk() {
       try {
-        const ids = record.reservationIds && record.reservationIds.length
-          ? record.reservationIds
-          : [record.reservationId];
+        const ids =
+          record.reservationIds && record.reservationIds.length ? record.reservationIds : [record.reservationId];
 
         await adminBatchDeleteReservation({ ids });
         message.success('已删除');
@@ -399,9 +403,7 @@ async function handleBatch(status: string, text: string) {
 }
 
 async function handleSingleStatus(record: any, status: string, text: string) {
-  const ids = record.reservationIds && record.reservationIds.length
-    ? record.reservationIds
-    : [record.reservationId];
+  const ids = record.reservationIds && record.reservationIds.length ? record.reservationIds : [record.reservationId];
 
   Modal.confirm({
     title: '操作确认',
@@ -430,15 +432,17 @@ watch(
 
 onMounted(() => {
   // 加载楼层
-  getFloors().then(res => {
-    floors.value = res.data || [];
-    if (floors.value.length > 0) {
-      floorValue.value = floors.value[0];
-    }
-  }).catch(error => {
-    console.error('加载楼层失败:', error);
-    floors.value = [];
-  });
+  getFloors()
+    .then(res => {
+      floors.value = res.data || [];
+      if (floors.value.length > 0) {
+        floorValue.value = floors.value[0];
+      }
+    })
+    .catch(error => {
+      console.error('加载楼层失败:', error);
+      floors.value = [];
+    });
 
   // 初始化加载
   loadRooms().then(() => {
@@ -636,18 +640,20 @@ function handleIdSearch() {
 <template>
   <div class="min-h-500px flex-col-stretch gap-16px overflow-hidden lt-sm:overflow-auto">
     <ACard title="预约管理" :bordered="false">
-
-      
-
       <!-- 查询条件区：左边条件，右边查询/重置 -->
-      <div class="flex gap-12px mb-12px flex-wrap items-center">
+      <div class="mb-12px flex flex-wrap items-center gap-12px">
         <ASelect
           v-model:value="floorValue"
           allow-clear
           placeholder="楼层"
           style="width: 120px"
           :options="floors.map(f => ({ label: f + '楼', value: f }))"
-          @change="value => { query.roomId = undefined; loadRooms(); }"
+          @change="
+            value => {
+              query.roomId = undefined;
+              loadRooms();
+            }
+          "
         />
 
         <ASelect
@@ -656,7 +662,13 @@ function handleIdSearch() {
           placeholder="房间"
           style="width: 180px"
           :options="rooms.map(r => ({ label: r.roomName || r.name, value: r.roomId || r.id }))"
-          @change="value => { query.seatId = undefined; loadSeats(value); loadList(); }"
+          @change="
+            value => {
+              query.seatId = undefined;
+              loadSeats(value);
+              loadList();
+            }
+          "
         />
 
         <ASelect
@@ -700,16 +712,10 @@ function handleIdSearch() {
           placeholder="用户ID"
           style="width: 150px"
           type="number"
-          @pressEnter="loadList"
+          @press-enter="loadList"
           @blur="loadList"
         />
-        <ASelect
-          v-model:value="query.gender"
-          allow-clear
-          placeholder="性别"
-          style="width: 120px"
-          @change="loadList"
-        >
+        <ASelect v-model:value="query.gender" allow-clear placeholder="性别" style="width: 120px" @change="loadList">
           <ASelectOption value="1">男</ASelectOption>
           <ASelectOption value="2">女</ASelectOption>
         </ASelect>
@@ -724,7 +730,7 @@ function handleIdSearch() {
           placeholder="学院"
           style="width: 180px"
           @search="loadCollegeOptions"
-          @dropdownVisibleChange="handleCollegeOpen"
+          @dropdown-visible-change="handleCollegeOpen"
           @change="handleCollegeChange"
           @clear="handleCollegeClear"
         />
@@ -741,18 +747,16 @@ function handleIdSearch() {
           placeholder="班级"
           style="width: 180px"
           @search="handleClassSearch"
-          @dropdownVisibleChange="handleClassOpen"
+          @dropdown-visible-change="handleClassOpen"
           @change="handleClassChange"
         />
-
-       
 
         <AInput
           v-model:value="query.phone"
           allow-clear
           placeholder="手机号"
           style="width: 160px"
-          @pressEnter="loadList"
+          @press-enter="loadList"
           @blur="loadList"
         />
 
@@ -761,7 +765,7 @@ function handleIdSearch() {
           allow-clear
           placeholder="邮箱"
           style="width: 180px"
-          @pressEnter="loadList"
+          @press-enter="loadList"
           @blur="loadList"
         />
 
@@ -770,39 +774,13 @@ function handleIdSearch() {
         <AButton @click="resetQuery">重置</AButton>
         <TableColumnSetting v-model:columns="columnChecks" />
       </div>
-      <div class="flex gap-12px mb-12px flex-wrap items-center">
+      <div class="mb-12px flex flex-wrap items-center gap-12px">
         <AButton type="primary" @click="openCreate">新增预约</AButton>
-        <AButton
-          @click="handleBatch('CHECKED_IN', '签到')"
-          :disabled="!selectedRowKeys.length"
-        >
-          批量签到
-        </AButton>
-        <AButton
-          @click="handleBatch('CANCELLED', '取消')"
-          :disabled="!selectedRowKeys.length"
-        >
-          批量取消
-        </AButton>
-        <AButton
-          @click="handleBatch('RELEASED', '释放')"
-          :disabled="!selectedRowKeys.length"
-        >
-          批量释放
-        </AButton>
-        <AButton
-          @click="handleBatch('BREACH', '违约')"
-          :disabled="!selectedRowKeys.length"
-        >
-          批量违约
-        </AButton>
-        <AButton
-          danger
-          @click="handleBatchDelete"
-          :disabled="!selectedRowKeys.length"
-        >
-          批量删除
-        </AButton>
+        <AButton :disabled="!selectedRowKeys.length" @click="handleBatch('CHECKED_IN', '签到')">批量签到</AButton>
+        <AButton :disabled="!selectedRowKeys.length" @click="handleBatch('CANCELLED', '取消')">批量取消</AButton>
+        <AButton :disabled="!selectedRowKeys.length" @click="handleBatch('RELEASED', '释放')">批量释放</AButton>
+        <AButton :disabled="!selectedRowKeys.length" @click="handleBatch('BREACH', '违约')">批量违约</AButton>
+        <AButton danger :disabled="!selectedRowKeys.length" @click="handleBatchDelete">批量删除</AButton>
       </div>
       <ATable
         :data-source="tableData"
@@ -810,48 +788,36 @@ function handleIdSearch() {
         :row-key="recordKey"
         :row-selection="rowSelection"
         :pagination="pagination"
-        @change="handleTableChange"
         :scroll="{ x: 'max-content', y: 360 }"
+        @change="handleTableChange"
       >
-        <ATableColumn
-          v-if="isColumnVisible('userId')"
-          title="用户ID"
-          key="userId"
-          data-index="userId"
-          width="100"
-        />
+        <ATableColumn v-if="isColumnVisible('userId')" key="userId" title="用户ID" data-index="userId" width="100" />
         <ATableColumn
           v-if="isColumnVisible('userName')"
-          title="用户姓名"
           key="userName"
+          title="用户姓名"
           data-index="userName"
           width="120"
         />
         <ATableColumn
           v-if="isColumnVisible('roomName')"
-          title="阅览室"
           key="roomName"
+          title="阅览室"
           data-index="roomName"
           width="120"
         />
         <ATableColumn
           v-if="isColumnVisible('seatName')"
-          title="座位"
           key="seatName"
+          title="座位"
           data-index="seatName"
           width="100"
         />
-        <ATableColumn
-          v-if="isColumnVisible('date')"
-          title="日期"
-          key="date"
-          data-index="date"
-          width="120"
-        />
+        <ATableColumn v-if="isColumnVisible('date')" key="date" title="日期" data-index="date" width="120" />
         <ATableColumn
           v-if="isColumnVisible('timeSlot')"
-          title="时间段"
           key="timeSlot"
+          title="时间段"
           data-index="timeSlot"
           width="150"
         >
@@ -859,21 +825,15 @@ function handleIdSearch() {
             {{ timeSlotLabel(text) }}
           </template>
         </ATableColumn>
-        <ATableColumn
-          v-if="isColumnVisible('status')"
-          title="状态"
-          key="status"
-          data-index="status"
-          width="100"
-        >
+        <ATableColumn v-if="isColumnVisible('status')" key="status" title="状态" data-index="status" width="100">
           <template #default="{ text }">
             <Tag :color="statusTag(text).color">{{ statusTag(text).text }}</Tag>
           </template>
         </ATableColumn>
         <ATableColumn
           v-if="isColumnVisible('updateAt')"
-          title="更新时间"
           key="updateAt"
+          title="更新时间"
           data-index="updateAt"
           width="160"
         >
@@ -883,50 +843,26 @@ function handleIdSearch() {
         </ATableColumn>
         <ATableColumn
           v-if="isColumnVisible('className')"
-          title="班级"
           key="className"
+          title="班级"
           data-index="className"
           width="120"
         />
-        <ATableColumn
-          v-if="isColumnVisible('gender')"
-          title="性别"
-          key="gender"
-          data-index="gender"
-          width="80"
-        >
+        <ATableColumn v-if="isColumnVisible('gender')" key="gender" title="性别" data-index="gender" width="80">
           <template #default="{ text }">
             {{ genderMap[text as keyof typeof genderMap] || text }}
           </template>
         </ATableColumn>
-        <ATableColumn
-          v-if="isColumnVisible('phone')"
-          title="手机号"
-          key="phone"
-          data-index="phone"
-          width="140"
-        />
-        <ATableColumn
-          v-if="isColumnVisible('email')"
-          title="邮箱"
-          key="email"
-          data-index="email"
-          width="180"
-        />
+        <ATableColumn v-if="isColumnVisible('phone')" key="phone" title="手机号" data-index="phone" width="140" />
+        <ATableColumn v-if="isColumnVisible('email')" key="email" title="邮箱" data-index="email" width="180" />
         <ATableColumn
           v-if="isColumnVisible('department')"
-          title="学院"
           key="department"
+          title="学院"
           data-index="department"
           width="120"
         />
-        <ATableColumn
-          v-if="isColumnVisible('actions')"
-          title="操作"
-          key="actions"
-          fixed="right"
-          width="200"
-        >
+        <ATableColumn v-if="isColumnVisible('actions')" key="actions" title="操作" fixed="right" width="200">
           <template #default="{ record }">
             <div class="flex gap-2">
               <a @click="openEdit(record)">编辑</a>
@@ -941,19 +877,15 @@ function handleIdSearch() {
     <AModal
       v-model:open="modalVisible"
       :title="modalTitle"
-      @ok="submitForm"
       ok-text="保存"
       cancel-text="取消"
       destroy-on-close
       width="600px"
+      @ok="submitForm"
     >
       <AForm layout="vertical">
         <AFormItem label="用户ID" required>
-          <AInput
-            v-model:value="formModel.userId"
-            type="number"
-            placeholder="输入用户ID"
-          />
+          <AInput v-model:value="formModel.userId" type="number" placeholder="输入用户ID" />
         </AFormItem>
 
         <AFormItem label="阅览室" required>
@@ -965,13 +897,13 @@ function handleIdSearch() {
         </AFormItem>
 
         <AFormItem label="座位" required>
-          <div class="flex gap-2 flex-wrap mb-2">
+          <div class="mb-2 flex flex-wrap gap-2">
             <ATag
               v-for="id in formModel.seatIds"
               :key="id"
               closable
-              @close="formModel.seatIds = (formModel.seatIds || []).filter(item => item !== id)"
               class="mb-1"
+              @close="formModel.seatIds = (formModel.seatIds || []).filter(item => item !== id)"
             >
               {{ seats.find(s => s.id === id)?.name || id }}
             </ATag>
@@ -983,42 +915,30 @@ function handleIdSearch() {
             style="width: 100%"
             :options="seatOptionsForForm()"
             :disabled="!formModel.roomId"
-            @change="value => {
-              if (value) {
-                formModel.seatIds = [...(formModel.seatIds || []), value];
-                formModel._tempSeat = undefined;
+            @change="
+              value => {
+                if (value) {
+                  formModel.seatIds = [...(formModel.seatIds || []), value];
+                  formModel._tempSeat = undefined;
+                }
               }
-            }"
+            "
           />
-          <div class="text-gray-500 text-xs mt-1">
-            已选择 {{ formModel.seatIds?.length || 0 }} 个座位
-          </div>
+          <div class="mt-1 text-xs text-gray-500">已选择 {{ formModel.seatIds?.length || 0 }} 个座位</div>
         </AFormItem>
 
         <div class="grid grid-cols-2 gap-4">
           <AFormItem label="日期" required>
-            <ADatePicker
-              v-model:value="formModel.date"
-              value-format="YYYY-MM-DD"
-              style="width: 100%"
-            />
+            <ADatePicker v-model:value="formModel.date" value-format="YYYY-MM-DD" style="width: 100%" />
           </AFormItem>
 
           <AFormItem label="时间段" required>
-            <ASelect
-              v-model:value="formModel.timeSlot"
-              :options="timeSlots"
-              style="width: 100%"
-            />
+            <ASelect v-model:value="formModel.timeSlot" :options="timeSlots" style="width: 100%" />
           </AFormItem>
         </div>
 
         <AFormItem label="状态">
-          <ASelect
-            v-model:value="formModel.status"
-            :options="statusOptions"
-            style="width: 100%"
-          />
+          <ASelect v-model:value="formModel.status" :options="statusOptions" style="width: 100%" />
         </AFormItem>
       </AForm>
     </AModal>

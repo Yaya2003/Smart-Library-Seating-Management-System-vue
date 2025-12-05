@@ -183,6 +183,10 @@ const local: App.I18n.Schema = {
     'my-reservation': '我的预约',
     statistics: '管理员首页',
     user_manage: '用户管理',
+    manage_statistics: '数据统计',
+    manage_statistics_overview: '统计总览',
+    manage_statistics_usage: '使用分析',
+    manage_statistics_behavior: '行为分析',
     user_manage_student: '学生管理',
     user_manage_teacher: '老师管理',
     user_manage_admin: '管理员管理',
@@ -370,8 +374,8 @@ const local: App.I18n.Schema = {
         }
       },
       menu: {
-    home: '首页',
-    statistics: '数据统计',
+        home: '首页',
+        statistics: '数据统计',
         title: '菜单列表',
         id: 'ID',
         parentId: '父级菜单ID',

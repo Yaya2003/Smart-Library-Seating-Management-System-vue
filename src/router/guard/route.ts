@@ -46,12 +46,7 @@ export function createRouteGuard(router: Router) {
     const roles: string[] = (authStore.userInfo.roles || []) as string[];
     const isAdminUser = roles.includes('R_ADMIN') || roles.includes('R_TEACHER') || roles.includes('R_SUPER');
 
-    if (
-      !isAdminUser &&
-      needSecuritySetup &&
-      secureRoutes.includes(to.name as RouteKey) &&
-      to.name !== 'user-center'
-    ) {
+    if (!isAdminUser && needSecuritySetup && secureRoutes.includes(to.name as RouteKey) && to.name !== 'user-center') {
       next({
         name: 'user-center',
         query: { ...to.query, from: String(to.name), forceSecuritySetup: '1' }

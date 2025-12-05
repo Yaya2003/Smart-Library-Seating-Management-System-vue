@@ -76,7 +76,7 @@ async function loadCollegeOptions(keyword = '') {
 }
 
 async function loadClassOptions(keyword = '') {
-  if (!model.collegeId) {
+  if (!model.value.collegeId) {
     classOptions.value = [];
     return;
   }
@@ -85,7 +85,7 @@ async function loadClassOptions(keyword = '') {
     const res = await fetchClassList({
       current: 1,
       size: 10,
-      collegeId: model.collegeId,
+      collegeId: model.value.collegeId,
       className: keyword || undefined
     });
     const records = Array.isArray(res?.records)
@@ -100,17 +100,17 @@ async function loadClassOptions(keyword = '') {
 }
 
 function handleCollegeChange(value: number | undefined, option: any) {
-  model.collegeId = value;
+  model.value.collegeId = value;
   if (!value) {
-    model.department = undefined;
+    model.value.department = undefined;
     return;
   }
-  model.department = option?.label;
+  model.value.department = option?.label;
 }
 
 function handleCollegeClear() {
-  model.department = undefined;
-  model.collegeId = undefined;
+  model.value.department = undefined;
+  model.value.collegeId = undefined;
 }
 
 function handleCollegeOpen(open: boolean) {
@@ -120,7 +120,7 @@ function handleCollegeOpen(open: boolean) {
 }
 
 function handleClassSearch(keyword: string) {
-  if (model.collegeId == null) {
+  if (model.value.collegeId == null) {
     window.$message?.warning('请选择学院后再搜索班级');
     classOptions.value = [];
     return;
@@ -129,17 +129,17 @@ function handleClassSearch(keyword: string) {
 }
 
 function handleClassChange(value: number | undefined, option: any) {
-  model.classId = value;
+  model.value.classId = value;
   if (!value) {
-    model.className = undefined;
+    model.value.className = undefined;
     return;
   }
-  model.className = option?.label;
+  model.value.className = option?.label;
 }
 
 function handleClassOpen(open: boolean) {
   if (!open) return;
-  if (model.collegeId == null) {
+  if (model.value.collegeId == null) {
     window.$message?.warning('请选择学院后再选择班级');
     return;
   }
@@ -147,11 +147,11 @@ function handleClassOpen(open: boolean) {
 }
 
 watch(
-  () => model.collegeId,
+  () => model.value.collegeId,
   newVal => {
     if (!newVal) {
-      model.className = undefined;
-      model.classId = undefined;
+      model.value.className = undefined;
+      model.value.classId = undefined;
       classOptions.value = [];
     } else {
       loadClassOptions();
@@ -209,7 +209,7 @@ const showClass = computed(() => props.mode === 'student');
               v-model:value="model.gender"
               :placeholder="$t('page.manage.user.form.userGender')"
               :options="translateOptions(userGenderOptions)"
-              allowClear
+              allow-clear
             />
           </AFormItem>
         </ACol>
@@ -219,13 +219,13 @@ const showClass = computed(() => props.mode === 'student');
               v-model:value="model.collegeId"
               show-search
               :filter-option="false"
-              allowClear
+              allow-clear
               option-label-prop="label"
               :options="collegeOptions"
               :loading="collegeLoading"
               placeholder="输入学院名称搜索"
               @search="loadCollegeOptions"
-              @dropdownVisibleChange="handleCollegeOpen"
+              @dropdown-visible-change="handleCollegeOpen"
               @change="handleCollegeChange"
               @clear="handleCollegeClear"
             />
@@ -237,14 +237,14 @@ const showClass = computed(() => props.mode === 'student');
               v-model:value="model.classId"
               show-search
               :filter-option="false"
-              allowClear
+              allow-clear
               option-label-prop="label"
               :options="classOptions"
               :loading="classLoading"
               :not-found-content="model.collegeId ? '暂无相关班级' : '请选择学院后再搜索班级'"
               placeholder="输入班级名称搜索"
               @search="handleClassSearch"
-              @dropdownVisibleChange="handleClassOpen"
+              @dropdown-visible-change="handleClassOpen"
               @change="handleClassChange"
             />
           </AFormItem>
@@ -255,7 +255,7 @@ const showClass = computed(() => props.mode === 'student');
               v-model:value="model.state"
               :placeholder="$t('page.manage.user.form.userStatus')"
               :options="stateOptions"
-              allowClear
+              allow-clear
             />
           </AFormItem>
         </ACol>

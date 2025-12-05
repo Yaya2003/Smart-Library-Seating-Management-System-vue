@@ -8,14 +8,17 @@ import { getServiceBaseURL } from '@/utils/service';
 import { useTable, useTableOperate, useTableScroll } from '@/hooks/common/table';
 import { $t } from '@/locales';
 import { enableStatusRecord, userGenderRecord } from '@/constants/business';
+import { getAuthorization } from '@/service/request/shared';
 import UserOperateDrawer from './modules/user-operate-drawer.vue';
 import UserSearch from './modules/user-search.vue';
-import { getAuthorization } from '@/service/request/shared';
 
 const { tableWrapperRef, scrollConfig } = useTableScroll();
 const route = useRoute();
 const mode = computed<'student' | 'teacher' | 'admin'>(() => (route.meta?.mode as any) || 'student');
-const roleFilter = computed(() => (route.meta as any)?.role || (mode.value === 'teacher' ? 'R_ADMIN' : mode.value === 'admin' ? 'R_SUPER' : 'R_USER'));
+const roleFilter = computed(
+  () =>
+    (route.meta as any)?.role || (mode.value === 'teacher' ? 'R_ADMIN' : mode.value === 'admin' ? 'R_SUPER' : 'R_USER')
+);
 const isTeacherPage = computed(() => mode.value === 'teacher');
 const isAdminPage = computed(() => mode.value === 'admin');
 const isProxy = import.meta.env.DEV && import.meta.env.VITE_HTTP_PROXY === 'Y';
@@ -184,7 +187,9 @@ const {
               {$t('common.edit')}
             </Button>
             <Popconfirm title={$t('common.confirmDelete')} onConfirm={() => handleDelete(record.userId)}>
-              <Button danger size="small">{$t('common.delete')}</Button>
+              <Button danger size="small">
+                {$t('common.delete')}
+              </Button>
             </Popconfirm>
           </div>
         )
@@ -278,7 +283,7 @@ watchEffect(() => {
 
 <template>
   <div class="min-h-500px flex-col-stretch gap-16px overflow-hidden lt-sm:overflow-auto">
-    <UserSearch :mode="mode" v-model:model="searchParams" @reset="resetSearchParams" @search="getDataByPage" />
+    <UserSearch v-model:model="searchParams" :mode="mode" @reset="resetSearchParams" @search="getDataByPage" />
     <ACard
       :title="mode === 'teacher' ? '老师管理' : mode === 'admin' ? '管理员管理' : $t('page.manage.user.title')"
       :bordered="false"

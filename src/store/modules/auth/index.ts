@@ -4,7 +4,7 @@ import { defineStore } from 'pinia';
 import { useLoading } from '@sa/hooks';
 import { SetupStoreId } from '@/enum';
 import { useRouterPush } from '@/hooks/common/router';
-import { fetchGetUserInfo, fetchLogin, fetchLoginByUserId, fetchLoginByEmailCode } from '@/service/api';
+import { fetchGetUserInfo, fetchLogin, fetchLoginByEmailCode, fetchLoginByUserId } from '@/service/api';
 import { localStg } from '@/utils/storage';
 import { $t } from '@/locales';
 import { useRouteStore } from '../route';
@@ -186,9 +186,7 @@ export const useAuthStore = defineStore(SetupStoreId.Auth, () => {
     return false;
   }
 
-  /**
-   * 初始化用户信息并在路由切换时更新用户信息
-   */
+  /** 初始化用户信息并在路由切换时更新用户信息 */
   async function initUserInfo() {
     const hasToken = getToken();
 
@@ -198,10 +196,10 @@ export const useAuthStore = defineStore(SetupStoreId.Auth, () => {
       if (!pass) {
         resetStore();
       }
-      
+
       return pass;
     }
-    
+
     return false;
   }
 

@@ -1,11 +1,12 @@
 <script lang="ts" setup>
-import { onMounted, ref, onBeforeUnmount, nextTick } from 'vue';
-import { message, Modal, Tag } from 'ant-design-vue';
+import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
+import { Modal, Tag, message } from 'ant-design-vue';
 import dayjs from 'dayjs';
-import { BrowserMultiFormatReader, IScannerControls } from '@zxing/browser';
+import type { IScannerControls } from '@zxing/browser';
+import { BrowserMultiFormatReader } from '@zxing/browser';
 import {
-  checkinReservation,
   cancelReservationByUser,
+  checkinReservation,
   getReservationList,
   getViolationCount
 } from '@/service/api/reservation';
@@ -372,14 +373,22 @@ async function startFaceRecognitionAndCheckin(auto = false) {
     try {
       await new Promise<void>((resolve, reject) => {
         const timeout = setTimeout(() => reject(new Error('视频加载超时')), 5000);
-        video.addEventListener('loadedmetadata', () => {
-          clearTimeout(timeout);
-          resolve();
-        }, { once: true });
-        video.addEventListener('error', (e) => {
-          clearTimeout(timeout);
-          reject(e);
-        }, { once: true });
+        video.addEventListener(
+          'loadedmetadata',
+          () => {
+            clearTimeout(timeout);
+            resolve();
+          },
+          { once: true }
+        );
+        video.addEventListener(
+          'error',
+          e => {
+            clearTimeout(timeout);
+            reject(e);
+          },
+          { once: true }
+        );
       });
     } catch (error) {
       console.error('视频元数据加载失败:', error);
@@ -404,7 +413,6 @@ async function startFaceRecognitionAndCheckin(auto = false) {
   canvas.width = targetWidth;
   canvas.height = Math.floor(video.videoHeight * scale);
   ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-
 
   try {
     const res = await recognizeFace(canvas.toDataURL('image/jpeg', 0.85).split(',')[1]);
@@ -520,12 +528,16 @@ async function startScan() {
   try {
     zxingReader = new BrowserMultiFormatReader();
     if (videoRef.value) {
-      zxingControls = await zxingReader.decodeFromVideoDevice(undefined, videoRef.value, async (result, _, controls) => {
-        if (result?.getText()) {
-          zxingControls = controls;
-          await handleScanSuccessAfterQr(result.getText());
+      zxingControls = await zxingReader.decodeFromVideoDevice(
+        undefined,
+        videoRef.value,
+        async (result, _, controls) => {
+          if (result?.getText()) {
+            zxingControls = controls;
+            await handleScanSuccessAfterQr(result.getText());
+          }
         }
-      });
+      );
     }
   } catch (error) {
     console.error('扫描失败:', error);
@@ -643,7 +655,7 @@ onBeforeUnmount(() => {
 <template>
   <div class="min-h-500px flex-col-stretch gap-16px overflow-hidden lt-sm:overflow-auto">
     <ACard title="我的预约" :bordered="false">
-      <div class="text-12px text-gray-500 mb-8px">
+      <div class="mb-8px text-12px text-gray-500">
         当前违约次数：{{ violationCount }}（达到 3 次将封禁 7 天，请按时签到）
       </div>
 
@@ -652,23 +664,23 @@ onBeforeUnmount(() => {
         :loading="loading"
         :row-key="(record: any) => record.reservationId || record.id"
         :pagination="pagination"
-        @change="handleTableChange"
         :scroll="{ x: 'max-content', y: 360 }"
+        @change="handleTableChange"
       >
-        <ATableColumn title="日期" dataIndex="date" />
-        <ATableColumn title="时间段" dataIndex="timeSlot">
+        <ATableColumn title="日期" data-index="date" />
+        <ATableColumn title="时间段" data-index="timeSlot">
           <template #default="{ text }">
             {{ timeSlotLabel(text) }}
           </template>
         </ATableColumn>
-        <ATableColumn title="阅览室" dataIndex="roomName" />
-        <ATableColumn title="座位" dataIndex="seatName" />
-        <ATableColumn title="状态" dataIndex="status">
+        <ATableColumn title="阅览室" data-index="roomName" />
+        <ATableColumn title="座位" data-index="seatName" />
+        <ATableColumn title="状态" data-index="status">
           <template #default="{ text }">
             <Tag :color="statusTag(text).color">{{ statusTag(text).text }}</Tag>
           </template>
         </ATableColumn>
-        <ATableColumn title="创建时间" dataIndex="createAt">
+        <ATableColumn title="创建时间" data-index="createAt">
           <template #default="{ text }">
             {{ formatDate(text) }}
           </template>
@@ -693,20 +705,22 @@ onBeforeUnmount(() => {
     <AModal
       v-model:open="checkinModalVisible"
       title="扫码签到"
-      @ok="submitCheckin"
       ok-text="签到"
       cancel-text="关闭"
+      :destroy-on-close="true"
+      :mask-closable="false"
+      @ok="submitCheckin"
       @cancel="stopAllCameras"
-      :destroyOnClose="true"
-      :maskClosable="false"
     >
       <div>
         <div class="video-wrapper">
           <video ref="videoRef" autoplay playsinline muted class="video"></video>
         </div>
-        <div class="text-12px text-gray-500 mt-8px">
-          将座位二维码对准摄像头，识别成功会自动填入 token。<br>
-          当前使用：{{ barcodeSupported ? '浏览器原生扫码' : 'ZXing 兼容扫描' }}<br>
+        <div class="mt-8px text-12px text-gray-500">
+          将座位二维码对准摄像头，识别成功会自动填入 token。
+          <br />
+          当前使用：{{ barcodeSupported ? '浏览器原生扫码' : 'ZXing 兼容扫描' }}
+          <br />
           摄像头：后置摄像头
         </div>
       </div>
@@ -717,24 +731,23 @@ onBeforeUnmount(() => {
         </AFormItem>
       </AForm>
 
-      <p class="text-gray-500 text-12px mt-8px">
-        提示：需在预约开始后 30 分钟内签到，否则将自动释放并计入违约次数。
-      </p>
+      <p class="mt-8px text-12px text-gray-500">提示：需在预约开始后 30 分钟内签到，否则将自动释放并计入违约次数。</p>
     </AModal>
 
     <AModal
       v-model:open="faceModalVisible"
       title="人脸识别"
       :footer="null"
+      :destroy-on-close="true"
+      :mask-closable="false"
       @cancel="stopAllCameras"
-      :destroyOnClose="true"
-      :maskClosable="false"
     >
       <div class="video-wrapper">
         <video ref="faceVideoRef" autoplay playsinline muted class="video"></video>
       </div>
-      <p class="text-gray-500 text-12px mt-8px">
-        请正对前置摄像头完成本人脸识别，通过后将自动完成签到。<br>
+      <p class="mt-8px text-12px text-gray-500">
+        请正对前置摄像头完成本人脸识别，通过后将自动完成签到。
+        <br />
         摄像头：前置摄像头
       </p>
     </AModal>

@@ -50,18 +50,18 @@ export const generatedRoutes: GeneratedRoute[] = [
       order: 1
     }
   },
-  {
-    name: 'statistics',
-    path: '/statistics',
-    component: 'layout.base$view.statistics',
-    meta: {
-      title: 'statistics',
-      i18nKey: 'route.statistics',
-      icon: 'ant-design:bar-chart-outlined',
-      order: 2,
-      roles: ['R_ADMIN', 'R_TEACHER', 'R_SUPER']
-    }
-  },
+  // {
+  //   name: 'statistics',
+  //   path: '/statistics',
+  //   component: 'layout.base$view.statistics',
+  //   meta: {
+  //     title: 'statistics',
+  //     i18nKey: 'route.statistics',
+  //     icon: 'ant-design:bar-chart-outlined',
+  //     order: 2,
+  //     roles: ['R_ADMIN', 'R_TEACHER', 'R_SUPER']
+  //   }
+  // },
   {
     name: 'iframe-page',
     path: '/iframe-page/:url',
@@ -285,6 +285,50 @@ export const generatedRoutes: GeneratedRoute[] = [
               i18nKey: 'route.user_manage_admin',
               mode: 'admin',
               role: 'R_SUPER'
+            }
+          }
+        ]
+      },
+
+      // ====================== 数据统计（二级菜单） ======================
+      {
+        name: 'manage_statistics',
+        path: 'statistics',
+        component: 'layout.base',
+        meta: {
+          title: 'manage_statistics',
+          i18nKey: 'route.manage_statistics',
+          icon: 'ant-design:bar-chart-outlined'
+        },
+        redirect: {
+          name: 'manage_statistics-overview'
+        },
+        children: [
+          {
+            name: 'manage_statistics-overview',
+            path: 'overview',
+            component: 'view.manage_statistics_overview',
+            meta: {
+              title: 'manage_statistics_overview',
+              i18nKey: 'route.manage_statistics_overview'
+            }
+          },
+          {
+            name: 'manage_statistics-usage',
+            path: 'usage',
+            component: 'view.manage_statistics_usage',
+            meta: {
+              title: 'manage_statistics_usage',
+              i18nKey: 'route.manage_statistics_usage'
+            }
+          },
+          {
+            name: 'manage_statistics-behavior',
+            path: 'behavior',
+            component: 'view.manage_statistics_behavior',
+            meta: {
+              title: 'manage_statistics_behavior',
+              i18nKey: 'route.manage_statistics_behavior'
             }
           }
         ]

@@ -177,9 +177,7 @@ const captureAndSendFrame = async () => {
   submitting.value = true;
   setStatus('正在识别，请稍候...', 'info');
 
-  /** --------------------------------------------------
-   * ① 先识别（使用纯 base64，而不是 imgFull）
-   * -------------------------------------------------- */
+  /** ## ① 先识别（使用纯 base64，而不是 imgFull） */
   let faceResult: FaceCheckResult = { status: 'ok' };
   try {
     faceResult = await checkFaceExistence(base64, userId); // ★ 修改点
@@ -206,9 +204,7 @@ const captureAndSendFrame = async () => {
     return;
   }
 
-  /** --------------------------------------------------
-   * ② 没识别到 → 执行注册逻辑（仍使用纯 base64）
-   * -------------------------------------------------- */
+  /** ## ② 没识别到 → 执行注册逻辑（仍使用纯 base64） */
   setStatus('未识别到人脸，正在注册...', 'info');
 
   let registerOk = false;
@@ -216,12 +212,7 @@ const captureAndSendFrame = async () => {
   try {
     const res = await registerFaceInfo({ userId, file: base64 });
 
-    registerOk = !!(
-      res?.code === 200 ||
-      res?.data === true ||
-      res?.data === 'true' ||
-      res?.data === 1
-    );
+    registerOk = Boolean(res?.code === 200 || res?.data === true || res?.data === 'true' || res?.data === 1);
 
     if (!registerOk) {
       window.$message?.error(res?.message || res?.msg || '注册失败');
@@ -230,7 +221,6 @@ const captureAndSendFrame = async () => {
       submitting.value = false;
       return;
     }
-
   } catch (e: any) {
     window.$message?.error('注册失败，请重试');
     setStatus('注册失败，请重试', 'error');
@@ -239,19 +229,11 @@ const captureAndSendFrame = async () => {
     return;
   }
 
-  /** --------------------------------------------------
-   * ③ 注册成功 → addFaceInfo
-   * -------------------------------------------------- */
-  /** --------------------------------------------------
-   * ③ 注册成功 → addFaceInfo
-   * -------------------------------------------------- */
+  /** ## ③ 注册成功 → addFaceInfo */
+  /** ## ③ 注册成功 → addFaceInfo */
   const addRes = await addFaceInfo();
 
-  const addOk =
-    addRes?.code === 200 ||
-    addRes?.data === true ||
-    addRes?.data === 'true' ||
-    addRes?.data === 1;
+  const addOk = addRes?.code === 200 || addRes?.data === true || addRes?.data === 'true' || addRes?.data === 1;
 
   if (!addOk) {
     window.$message?.error(addRes?.message || '同步人脸信息失败');
@@ -266,11 +248,7 @@ const captureAndSendFrame = async () => {
   stopCamera();
   submitting.value = false;
   emit('success');
-
 };
-
-
-
 
 watch(
   () => props.active,

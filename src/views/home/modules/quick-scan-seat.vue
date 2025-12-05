@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { ref, onBeforeUnmount, nextTick } from 'vue';
+import { nextTick, onBeforeUnmount, ref } from 'vue';
 import dayjs from 'dayjs';
-import { BrowserMultiFormatReader, IScannerControls } from '@zxing/browser';
+import type { IScannerControls } from '@zxing/browser';
+import { BrowserMultiFormatReader } from '@zxing/browser';
 import { Modal, message } from 'ant-design-vue';
 import { scanCheckin } from '@/service/api/reservation';
 import { getSeatDetail } from '@/service/api/seat';
@@ -101,7 +102,11 @@ function currentTimeSlot() {
   const today = now.startOf('day');
   const range = [
     { value: 'MORNING', start: today.add(8, 'hour'), end: today.add(12, 'hour') },
-    { value: 'AFTERNOON', start: today.add(12, 'hour').add(30, 'minute'), end: today.add(17, 'hour').add(30, 'minute') },
+    {
+      value: 'AFTERNOON',
+      start: today.add(12, 'hour').add(30, 'minute'),
+      end: today.add(17, 'hour').add(30, 'minute')
+    },
     { value: 'EVENING', start: today.add(18, 'hour'), end: today.add(22, 'hour') }
   ];
   const slot = range.find(r => now.isAfter(r.start) && now.isBefore(r.end));
@@ -125,8 +130,7 @@ async function getSeatLabel(seatId: number) {
     const res = await getSeatDetail(seatId);
     const seat = res.data || {};
     const label =
-      seat.name ||
-      (seat.rowNo != null && seat.colNo != null ? `${seat.rowNo}排第${seat.colNo}列` : `座位 ${seatId}`);
+      seat.name || (seat.rowNo != null && seat.colNo != null ? `${seat.rowNo}排第${seat.colNo}列` : `座位 ${seatId}`);
     seatLabelCache.set(seatId, label);
     return label;
   } catch {
@@ -213,14 +217,22 @@ async function performFaceRecognition() {
     try {
       await new Promise<void>((resolve, reject) => {
         const timeout = setTimeout(() => reject(new Error('视频加载超时')), 5000);
-        video.addEventListener('loadedmetadata', () => {
-          clearTimeout(timeout);
-          resolve();
-        }, { once: true });
-        video.addEventListener('error', (e) => {
-          clearTimeout(timeout);
-          reject(e);
-        }, { once: true });
+        video.addEventListener(
+          'loadedmetadata',
+          () => {
+            clearTimeout(timeout);
+            resolve();
+          },
+          { once: true }
+        );
+        video.addEventListener(
+          'error',
+          e => {
+            clearTimeout(timeout);
+            reject(e);
+          },
+          { once: true }
+        );
       });
     } catch (error) {
       console.error('视频元数据加载失败:', error);
@@ -245,8 +257,6 @@ async function performFaceRecognition() {
   // 显示人脸识别提示
   let infoMessageKey: string | null = null;
   try {
-
-
     const res = await recognizeFace(canvas.toDataURL('image/jpeg', 0.85).split(',')[1]);
 
     // 关闭提示
@@ -261,11 +271,10 @@ async function performFaceRecognition() {
     if (res.code === 200 && matchedUserId === currentUserId) {
       message.success('人脸识别成功');
       return true;
-    } else {
-      const failMessage = res.msg || '人脸识别失败，请重试';
-      message.error(failMessage);
-      return false;
     }
+    const failMessage = res.msg || '人脸识别失败，请重试';
+    message.error(failMessage);
+    return false;
   } catch (error) {
     // 确保关闭提示
     if (infoMessageKey) {
@@ -493,9 +502,7 @@ onBeforeUnmount(() => {
       <div class="video-wrapper">
         <video ref="videoRef" autoplay playsinline muted class="video"></video>
       </div>
-      <div class="text-12px text-gray-500 mt-8px">
-        将空座二维码对准摄像头，识别后将提示是否立即就坐。
-      </div>
+      <div class="mt-8px text-12px text-gray-500">将空座二维码对准摄像头，识别后将提示是否立即就坐。</div>
     </AModal>
 
     <!-- 人脸识别模态框 -->
@@ -510,9 +517,7 @@ onBeforeUnmount(() => {
       <div class="video-wrapper">
         <video ref="faceVideoRef" autoplay playsinline muted class="video"></video>
       </div>
-      <div class="text-12px text-gray-500 mt-8px">
-        请正对前置摄像头完成人脸识别，通过后将自动为您预约并签到。
-      </div>
+      <div class="mt-8px text-12px text-gray-500">请正对前置摄像头完成人脸识别，通过后将自动为您预约并签到。</div>
     </AModal>
   </ACard>
 </template>

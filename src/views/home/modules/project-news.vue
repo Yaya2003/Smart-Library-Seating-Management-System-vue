@@ -81,7 +81,7 @@ onMounted(async () => {
 <template>
   <ACard title="我的预约" :bordered="false" size="small" class="card-wrapper">
     <template #extra>
-      <router-link to="/my-reservation" class="text-primary">更多信息</router-link>
+      <RouterLink to="/my-reservation" class="text-primary">更多信息</RouterLink>
     </template>
     <AList :data-source="newses">
       <template #renderItem="{ item }">

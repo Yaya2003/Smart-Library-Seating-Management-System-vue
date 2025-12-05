@@ -6,8 +6,8 @@ defineOptions({
 
 <template>
   <DarkModeContainer class="h-full flex-center">
-    <a href="https://github.com/honghuangdc/soybean-admin/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">
-      Copyright MIT © 2025 Student
+    <a href="https://gitee.com/liyehong1120/tushuguan" target="_blank" rel="noopener noreferrer">
+      Copyright LYH © 2025 Student
     </a>
   </DarkModeContainer>
 </template>

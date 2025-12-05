@@ -1,16 +1,17 @@
 <script lang="ts" setup>
 import type { SelectProps } from 'ant-design-vue';
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import dayjs, { Dayjs } from 'dayjs';
-import { message, Modal, Tag } from 'ant-design-vue';
+import type { Dayjs } from 'dayjs';
+import dayjs from 'dayjs';
+import { Modal, Tag, message } from 'ant-design-vue';
 import { getFloors, getRoomsByReservation } from '@/service/api/room';
 import { listSeats } from '@/service/api/seat';
 import {
   batchSaveReservationAdmin,
   getActiveReservationCount,
+  getReservationList,
   getViolationCount,
-  saveReservation,
-  getReservationList
+  saveReservation
 } from '@/service/api/reservation';
 import { useAuthStore } from '@/store/modules/auth';
 
@@ -124,8 +125,6 @@ function parseSeatInfo(seatInfo: any): number[][] {
   }
 }
 
-
-
 async function loadRooms() {
   const res = await getRoomsByReservation({
     floor: floorValue.value,
@@ -147,11 +146,8 @@ async function loadRooms() {
     selectedRoomId.value = undefined;
     tableData.value = [];
     closeSocket();
-    return;
   }
 }
-
-
 
 async function loadSeats() {
   if (!selectedRoomId.value) return;
@@ -268,10 +264,10 @@ function applySeatStatus(payload: any) {
   if (!seat) return;
 
   const seatId = seat.id;
-      const isMineWS =
-        payload.mine === true ||
-        (myUserId.value > 0 && Number(payload.userId) === myUserId.value) ||
-        myReservedSeatIds.value.has(seatId);
+  const isMineWS =
+    payload.mine === true ||
+    (myUserId.value > 0 && Number(payload.userId) === myUserId.value) ||
+    myReservedSeatIds.value.has(seatId);
   const isOccupied = payload.status === 'PENDING' || payload.status === 'CHECKED_IN';
 
   // ========= 正常 seat 状态同步 =========
@@ -293,9 +289,6 @@ function applySeatStatus(payload: any) {
   }
 }
 
-
-
-
 function getIcon(status: number) {
   if (status === -1) return '';
   if (status === 0) return '🪑';
@@ -310,12 +303,12 @@ function displayIcon(rowIndex: number, colIndex: number, cell: number) {
 
   // ① 未预约成功，但被当前用户选中（本地选中）
   if (seat && selectedSeats.value.find(s => s.id === seat.id)) {
-    return '⭐';  // 选中未提交时显示 ⭐
+    return '⭐'; // 选中未提交时显示 ⭐
   }
 
   // ② 当前用户已经预约成功（cell = 3）
   if (cell === 3) {
-    return '';  // 真实预约成功后，不显示图标，只显示“➡ 我的预约”
+    return ''; // 真实预约成功后，不显示图标，只显示“➡ 我的预约”
   }
 
   // ③ 别人已预约（cell = 1）
@@ -330,7 +323,6 @@ function displayIcon(rowIndex: number, colIndex: number, cell: number) {
 
   return '';
 }
-
 
 function getCellStyle(status: number, rowIndex: number, colIndex: number) {
   const isSelected = selectedSeats.value.some(s => s.rowNo === rowIndex && s.colNo === colIndex);
@@ -375,7 +367,6 @@ function toggleCell(rowIndex: number, colIndex: number, cell: number) {
   // ④ 正常可选 → 加到选中列表（未提交预约时显示 ⭐）
   selectedSeats.value.push(seat);
 }
-
 
 // === 这里改成“支持批量预约” ===
 async function handleReserve() {
@@ -437,7 +428,6 @@ async function handleReserve() {
       await loadActive();
       // 统一走 reloadRoomsAndSeats：先房间再座位，最后由 syncMyReservedSeats 把“我的预约”标记为 3
       await reloadRoomsAndSeats();
-
     }
   });
 }
@@ -485,11 +475,7 @@ onBeforeUnmount(() => {
         @change="reloadRoomsAndSeats"
       />
       <label>时间段：</label>
-      <ASelect
-        v-model:value="timeSlot"
-        style="width: 180px; margin-right: 16px"
-        @change="reloadRoomsAndSeats"
-      >
+      <ASelect v-model:value="timeSlot" style="width: 180px; margin-right: 16px" @change="reloadRoomsAndSeats">
         <ASelectOption
           v-for="item in availableTimeOptions"
           :key="item.value"
@@ -505,7 +491,12 @@ onBeforeUnmount(() => {
         style="width: 120px; margin-right: 16px"
         placeholder="选择楼层"
         :options="floors.map(f => ({ label: f, value: f }))"
-        @change="() => { selectedRoomId = undefined; reloadRoomsAndSeats(); }"
+        @change="
+          () => {
+            selectedRoomId = undefined;
+            reloadRoomsAndSeats();
+          }
+        "
       />
       <label>阅览室：</label>
       <ASelect
@@ -513,58 +504,50 @@ onBeforeUnmount(() => {
         style="width: 220px; margin-right: 16px"
         placeholder="选择阅览室"
         :options="roomOptions"
-        @change="() => { loadSeats(); }"
+        @change="
+          () => {
+            loadSeats();
+          }
+        "
       />
-      <AButton type="primary" :disabled="!canReserve" @click="handleReserve">
-        预约
-      </AButton>
-      <span v-if="!canReserve" class="text-12px text-red-500 ml-8px">
-        <template v-if="needChangePassword">
-          当前为默认密码，请先前往“学生中心”修改密码
-        </template>
-        <template v-else-if="needRegisterFace">
-          人脸信息未注册，请先在“学生中心”完成人脸注册
-        </template>
-        <template v-else>
-          已存在活跃预约，无法重复预约
-        </template>
+      <AButton type="primary" :disabled="!canReserve" @click="handleReserve">预约</AButton>
+      <span v-if="!canReserve" class="ml-8px text-12px text-red-500">
+        <template v-if="needChangePassword">当前为默认密码，请先前往“学生中心”修改密码</template>
+        <template v-else-if="needRegisterFace">人脸信息未注册，请先在“学生中心”完成人脸注册</template>
+        <template v-else>已存在活跃预约，无法重复预约</template>
       </span>
-      <span class="text-12px text-gray-500 ml-12px">
-        当前违约次数：{{ violationCount }}
-      </span>
+      <span class="ml-12px text-12px text-gray-500">当前违约次数：{{ violationCount }}</span>
     </div>
 
-    <div v-if="seatLoading" class="text-center text-gray-500 py-32px">
-      座位加载中...
-    </div>
+    <div v-if="seatLoading" class="py-32px text-center text-gray-500">座位加载中...</div>
 
-    <div class="scrollable-table" v-else-if="tableData.length">
+    <div v-else-if="tableData.length" class="scrollable-table">
       <table class="table">
         <tbody>
-        <tr v-for="(row, rowIndex) in tableData" :key="'row-' + rowIndex">
-          <td
-            v-for="(cell, colIndex) in row"
-            :key="'col-' + colIndex"
-            class="cell"
-            :class="[{ occupied: cell !== 0 && cell !== -1 }]"
-            :style="getCellStyle(cell, rowIndex, colIndex)"
-            @click="toggleCell(rowIndex, colIndex, cell)"
-          >
-            <div class="seat-box">
-              <span class="seat-icon">
-                {{ displayIcon(rowIndex, colIndex, cell) }}
-              </span>
+          <tr v-for="(row, rowIndex) in tableData" :key="'row-' + rowIndex">
+            <td
+              v-for="(cell, colIndex) in row"
+              :key="'col-' + colIndex"
+              class="cell"
+              :class="[{ occupied: cell !== 0 && cell !== -1 }]"
+              :style="getCellStyle(cell, rowIndex, colIndex)"
+              @click="toggleCell(rowIndex, colIndex, cell)"
+            >
+              <div class="seat-box">
+                <span class="seat-icon">
+                  {{ displayIcon(rowIndex, colIndex, cell) }}
+                </span>
 
-                          <!-- 预约成功显示文字标记 -->
-                          <div v-if="cell === 3" class="my-tag">➡</div>
-            </div>
-          </td>
-        </tr>
+                <!-- 预约成功显示文字标记 -->
+                <div v-if="cell === 3" class="my-tag">➡</div>
+              </div>
+            </td>
+          </tr>
         </tbody>
       </table>
     </div>
 
-    <div v-else class="text-center text-gray-500 py-32px">暂无座位数据</div>
+    <div v-else class="py-32px text-center text-gray-500">暂无座位数据</div>
   </ACard>
 </template>
 

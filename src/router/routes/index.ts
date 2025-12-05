@@ -166,7 +166,7 @@ const customRoutes: CustomRoute[] = [
   // {
   //   name: 'manage_reservation',
   //   path: '/manage/reservation',
-  //   component: 'layout.base$view.manage-reservation',   // ¡û ±ØÐëÓÃÖÐ»®Ïß !!!
+  //   component: 'layout.base$view.manage-reservation',   // ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Ð»ï¿½ï¿½ï¿½ !!!
   //   meta: {
   //     title: 'manage_reservation',
   //     i18nKey: 'route.manage_reservation',
@@ -175,7 +175,6 @@ const customRoutes: CustomRoute[] = [
   //     order: 10
   //   }
   // }
-  
 ];
 
 /** create routes when the auth route mode is static */

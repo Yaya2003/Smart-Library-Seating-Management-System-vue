@@ -3,10 +3,25 @@ import { onMounted, ref } from 'vue';
 import dayjs from 'dayjs';
 import { useEcharts } from '@/hooks/common/echarts';
 import {
+  type CheckinConversionItem,
+  type DeptClassStatisticsItem,
+  type OverviewStatistics,
+  type RoomTimeSlotHeatItem,
+  type RoomUsageRankItem,
+  type SeatUsageItem,
+  type TrendPoint,
+  type ViolationCancelTrendItem,
+  getAdvanceReservationLeadTimeDistribution,
+  getCheckinRateByRoom,
+  getCheckinRateByTimeSlot,
+  getDeptClassStatistics,
   getOverviewStatistics,
   getReservationTrend,
+  getRoomTimeSlotHeat,
+  getRoomUsageRank,
+  getSeatUsage,
   getTimeSlotDistribution,
-  type OverviewStatistics
+  getViolationCancelTrend
 } from '@/service/api/statistics';
 
 // 概览数据
@@ -16,6 +31,24 @@ const overview = ref<OverviewStatistics | null>(null);
 const overviewLoading = ref(false);
 const trendLoading = ref(false);
 const timeSlotLoading = ref(false);
+const roomUsageLoading = ref(false);
+const heatmapLoading = ref(false);
+const violationTrendLoading = ref(false);
+const checkinTimeSlotLoading = ref(false);
+const checkinRoomLoading = ref(false);
+const deptClassLoading = ref(false);
+const seatUsageLoading = ref(false);
+const leadTimeLoading = ref(false);
+
+// 新的统计数据
+const roomUsageList = ref<RoomUsageRankItem[]>([]);
+const heatList = ref<RoomTimeSlotHeatItem[]>([]);
+const violationTrendList = ref<ViolationCancelTrendItem[]>([]);
+const checkinByTimeSlotList = ref<CheckinConversionItem[]>([]);
+const checkinByRoomList = ref<CheckinConversionItem[]>([]);
+const deptClassList = ref<DeptClassStatisticsItem[]>([]);
+const seatUsageList = ref<SeatUsageItem[]>([]);
+const leadTimeList = ref<TrendPoint[]>([]);
 
 // 预约趋势图表
 const { domRef: lineDomRef, updateOptions: updateLineOptions } = useEcharts(() => ({
@@ -140,7 +173,6 @@ function unwrapResponse(resp: any) {
   return resp;
 }
 
-
 // 获取概览数据
 async function fetchOverview() {
   try {
@@ -152,7 +184,7 @@ async function fetchOverview() {
     if (data) {
       overview.value = data as OverviewStatistics;
     } else {
-      console.error("概览数据格式错误:", resp);
+      console.error('概览数据格式错误:', resp);
       overview.value = {
         todayReservationCount: 0,
         todayCheckedInCount: 0,
@@ -161,7 +193,7 @@ async function fetchOverview() {
       };
     }
   } catch (error) {
-    console.error("获取概览数据失败:", error);
+    console.error('获取概览数据失败:', error);
   } finally {
     overviewLoading.value = false;
   }
@@ -188,7 +220,7 @@ async function fetchTrend() {
       const defaultTimes = ['08:00', '10:00', '12:00', '14:00', '16:00', '18:00', '20:00', '22:00'];
       updateLineOptions(opts => {
         opts.xAxis.data = defaultTimes;
-        opts.series[0].data = new Array(defaultTimes.length).fill(0);
+        opts.series[0].data = Array.from({ length: defaultTimes.length }).fill(0);
         return opts;
       });
       return;
@@ -229,9 +261,9 @@ async function fetchTimeSlotDistribution() {
 
     // 定义时间段颜色
     const colors: Record<string, string> = {
-      '上午': '#1890ff',
-      '下午': '#52c41a',
-      '晚上': '#722ed1'
+      上午: '#1890ff',
+      下午: '#52c41a',
+      晚上: '#722ed1'
     };
 
     updatePieOptions(opts => {
@@ -255,6 +287,140 @@ async function fetchTimeSlotDistribution() {
   }
 }
 
+// 阅览室利用率排行（近 7 天）
+async function fetchRoomUsage() {
+  try {
+    roomUsageLoading.value = true;
+    const end = dayjs().format('YYYY-MM-DD');
+    const start = dayjs().subtract(6, 'day').format('YYYY-MM-DD');
+    const resp = await getRoomUsageRank({ startDate: start, endDate: end });
+    const data = unwrapResponse(resp);
+    roomUsageList.value = (Array.isArray(data) ? data : []) as RoomUsageRankItem[];
+  } catch (error) {
+    console.error('获取阅览室利用率排行失败:', error);
+    roomUsageList.value = [];
+  } finally {
+    roomUsageLoading.value = false;
+  }
+}
+
+// 阅览室 x 时间段 热力图（近 7 天）
+async function fetchRoomTimeSlotHeat() {
+  try {
+    heatmapLoading.value = true;
+    const end = dayjs().format('YYYY-MM-DD');
+    const start = dayjs().subtract(6, 'day').format('YYYY-MM-DD');
+    const resp = await getRoomTimeSlotHeat({ startDate: start, endDate: end });
+    const data = unwrapResponse(resp);
+    heatList.value = (Array.isArray(data) ? data : []) as RoomTimeSlotHeatItem[];
+  } catch (error) {
+    console.error('获取阅览室时间段热力图失败:', error);
+    heatList.value = [];
+  } finally {
+    heatmapLoading.value = false;
+  }
+}
+
+// 违约 / 取消趋势（近 30 天）
+async function fetchViolationTrend() {
+  try {
+    violationTrendLoading.value = true;
+    const resp = await getViolationCancelTrend({ days: 30 });
+    const data = unwrapResponse(resp);
+    violationTrendList.value = (Array.isArray(data) ? data : []) as ViolationCancelTrendItem[];
+  } catch (error) {
+    console.error('获取违约/取消趋势失败:', error);
+    violationTrendList.value = [];
+  } finally {
+    violationTrendLoading.value = false;
+  }
+}
+
+// 按时间段签到率（近 7 天）
+async function fetchCheckinByTimeSlot() {
+  try {
+    checkinTimeSlotLoading.value = true;
+    const end = dayjs().format('YYYY-MM-DD');
+    const start = dayjs().subtract(6, 'day').format('YYYY-MM-DD');
+    const resp = await getCheckinRateByTimeSlot({ startDate: start, endDate: end });
+    const data = unwrapResponse(resp);
+    checkinByTimeSlotList.value = (Array.isArray(data) ? data : []) as CheckinConversionItem[];
+  } catch (error) {
+    console.error('获取按时间段签到率失败:', error);
+    checkinByTimeSlotList.value = [];
+  } finally {
+    checkinTimeSlotLoading.value = false;
+  }
+}
+
+// 按阅览室签到率（近 7 天）
+async function fetchCheckinByRoom() {
+  try {
+    checkinRoomLoading.value = true;
+    const end = dayjs().format('YYYY-MM-DD');
+    const start = dayjs().subtract(6, 'day').format('YYYY-MM-DD');
+    const resp = await getCheckinRateByRoom({ startDate: start, endDate: end });
+    const data = unwrapResponse(resp);
+    checkinByRoomList.value = (Array.isArray(data) ? data : []) as CheckinConversionItem[];
+  } catch (error) {
+    console.error('获取按阅览室签到率失败:', error);
+    checkinByRoomList.value = [];
+  } finally {
+    checkinRoomLoading.value = false;
+  }
+}
+
+// 学院 / 班级维度统计（近 30 天）
+async function fetchDeptClassStatistics() {
+  try {
+    deptClassLoading.value = true;
+    const end = dayjs().format('YYYY-MM-DD');
+    const start = dayjs().subtract(29, 'day').format('YYYY-MM-DD');
+    const resp = await getDeptClassStatistics({ startDate: start, endDate: end });
+    const data = unwrapResponse(resp);
+    deptClassList.value = (Array.isArray(data) ? data : []) as DeptClassStatisticsItem[];
+  } catch (error) {
+    console.error('获取学院/班级统计失败:', error);
+    deptClassList.value = [];
+  } finally {
+    deptClassLoading.value = false;
+  }
+}
+
+// 座位使用分布（高频座位 TOP 50，近 30 天）
+async function fetchSeatUsage() {
+  try {
+    seatUsageLoading.value = true;
+    const end = dayjs().format('YYYY-MM-DD');
+    const start = dayjs().subtract(29, 'day').format('YYYY-MM-DD');
+    const resp = await getSeatUsage({ startDate: start, endDate: end, topN: 50 });
+    const data = unwrapResponse(resp);
+    seatUsageList.value = (Array.isArray(data) ? data : []) as SeatUsageItem[];
+  } catch (error) {
+    console.error('获取座位使用分布失败:', error);
+    seatUsageList.value = [];
+  } finally {
+    seatUsageLoading.value = false;
+  }
+}
+
+// 提前预约时长分布（近 30 天）
+async function fetchLeadTimeDistribution() {
+  try {
+    leadTimeLoading.value = true;
+    const end = dayjs().format('YYYY-MM-DD');
+    const start = dayjs().subtract(29, 'day').format('YYYY-MM-DD');
+    const resp = await getAdvanceReservationLeadTimeDistribution({ startDate: start, endDate: end });
+    const data = unwrapResponse(resp);
+    leadTimeList.value = (Array.isArray(data) ? data : []) as TrendPoint[];
+  } catch (error) {
+    console.error('获取提前预约时长分布失败:', error);
+    leadTimeList.value = [];
+  } finally {
+    leadTimeLoading.value = false;
+  }
+}
+
 // 刷新所有数据
 function refreshAll() {
   fetchOverview();
@@ -267,87 +433,69 @@ onMounted(() => {
   fetchTrend();
   fetchTimeSlotDistribution();
 });
+
+onMounted(() => {
+  fetchRoomUsage();
+  fetchRoomTimeSlotHeat();
+  fetchViolationTrend();
+  fetchCheckinByTimeSlot();
+  fetchCheckinByRoom();
+  fetchDeptClassStatistics();
+  fetchSeatUsage();
+  fetchLeadTimeDistribution();
+});
 </script>
 
 <template>
   <div class="space-y-16px">
     <!-- 操作栏 -->
 
-
     <!-- 统计卡片 -->
     <ARow :gutter="[16, 16]">
       <ACol :span="24" :md="6">
-        <ACard
-          title="今日预约"
-          :loading="overviewLoading"
-          size="small"
-        >
+        <ACard title="今日预约" :loading="overviewLoading" size="small">
           <div class="flex items-center justify-between">
             <div>
-              <div class="text-24px font-semibold text-primary">
+              <div class="text-24px text-primary font-semibold">
                 {{ overview?.todayReservationCount ?? 0 }}
               </div>
-              <div class="text-gray-500 text-sm mt-2">
-                今日总预约次数
-              </div>
+              <div class="mt-2 text-sm text-gray-500">今日总预约次数</div>
             </div>
-            <div class="text-32px text-primary opacity-80">
-              📅
-            </div>
+            <div class="text-32px text-primary opacity-80">📅</div>
           </div>
         </ACard>
       </ACol>
 
       <ACol :span="24" :md="6">
-        <ACard
-          title="今日已入座"
-          :loading="overviewLoading"
-          size="small"
-        >
+        <ACard title="今日已入座" :loading="overviewLoading" size="small">
           <div class="flex items-center justify-between">
             <div>
-              <div class="text-24px font-semibold text-success">
+              <div class="text-24px text-success font-semibold">
                 {{ overview?.todayCheckedInCount ?? 0 }}
               </div>
-              <div class="text-gray-500 text-sm mt-2">
-                已完成签到入座
-              </div>
+              <div class="mt-2 text-sm text-gray-500">已完成签到入座</div>
             </div>
-            <div class="text-32px text-success opacity-80">
-              ✅
-            </div>
+            <div class="text-32px text-success opacity-80">✅</div>
           </div>
         </ACard>
       </ACol>
 
       <ACol :span="24" :md="6">
-        <ACard
-          title="当前在座人数"
-          :loading="overviewLoading"
-          size="small"
-        >
+        <ACard title="当前在座人数" :loading="overviewLoading" size="small">
           <div class="flex items-center justify-between">
             <div>
-              <div class="text-24px font-semibold text-warning">
+              <div class="text-24px text-warning font-semibold">
                 {{ overview?.currentInSeatCount ?? 0 }}
               </div>
-              <div class="text-gray-500 text-sm mt-2">
-                当前正在使用座位
-              </div>
+              <div class="mt-2 text-sm text-gray-500">当前正在使用座位</div>
             </div>
-            <div class="text-32px text-warning opacity-80">
-              👤
-            </div>
+            <div class="text-32px text-warning opacity-80">👤</div>
           </div>
         </ACard>
       </ACol>
 
       <ACol :span="24" :md="6">
-        <ACard
-          title="今日违约次数"
-          :loading="overviewLoading"
-          size="small"
-        >
+        <ACard title="今日违约次数" :loading="overviewLoading" size="small">
           <div class="flex items-center justify-between">
             <div>
               <div
@@ -356,13 +504,9 @@ onMounted(() => {
               >
                 {{ overview?.todayViolationCount ?? 0 }}
               </div>
-              <div class="text-gray-500 text-sm mt-2">
-                今日违约总次数
-              </div>
+              <div class="mt-2 text-sm text-gray-500">今日违约总次数</div>
             </div>
-            <div class="text-32px text-error opacity-80">
-              ⚠️
-            </div>
+            <div class="text-32px text-error opacity-80">⚠️</div>
           </div>
         </ACard>
       </ACol>
@@ -373,9 +517,7 @@ onMounted(() => {
       <ACol :span="24" :md="14">
         <ACard title="预约趋势" size="small">
           <template #extra>
-        <span class="text-gray-500 text-sm">
-          更新时间: {{ dayjs().format('HH:mm:ss') }}
-        </span>
+            <span class="text-sm text-gray-500">更新时间: {{ dayjs().format('HH:mm:ss') }}</span>
           </template>
 
           <div class="relative h-320px">
@@ -383,26 +525,19 @@ onMounted(() => {
             <div ref="lineDomRef" class="h-320px w-full"></div>
 
             <!-- 自定义 Loading -->
-            <div
-              v-if="trendLoading"
-              class="absolute inset-0 flex items-center justify-center bg-white/70 z-50"
-            >
+            <div v-if="trendLoading" class="absolute inset-0 z-50 flex items-center justify-center bg-white/70">
               <ASpin />
             </div>
           </div>
 
-          <div class="text-gray-500 text-sm mt-2 text-center">
-            显示今日各时间段的预约次数分布
-          </div>
+          <div class="mt-2 text-center text-sm text-gray-500">显示今日各时间段的预约次数分布</div>
         </ACard>
       </ACol>
 
       <ACol :span="24" :md="10">
         <ACard title="时间段占比" size="small">
           <template #extra>
-        <span class="text-gray-500 text-sm">
-          统计分布
-        </span>
+            <span class="text-sm text-gray-500">统计分布</span>
           </template>
 
           <div class="relative h-320px">
@@ -410,21 +545,174 @@ onMounted(() => {
             <div ref="pieDomRef" class="h-320px w-full"></div>
 
             <!-- 自定义 Loading -->
-            <div
-              v-if="timeSlotLoading"
-              class="absolute inset-0 flex items-center justify-center bg-white/70 z-50"
-            >
+            <div v-if="timeSlotLoading" class="absolute inset-0 z-50 flex items-center justify-center bg-white/70">
               <ASpin />
             </div>
           </div>
 
-          <div class="text-gray-500 text-sm mt-2 text-center">
-            显示各时间段的预约占比情况
-          </div>
+          <div class="mt-2 text-center text-sm text-gray-500">显示各时间段的预约占比情况</div>
         </ACard>
       </ACol>
-
     </ARow>
+
+<!--    &lt;!&ndash; 阅览室利用率排行 &ndash;&gt;-->
+<!--    <ARow :gutter="[16, 16]" class="mt-4">-->
+<!--      <ACol :span="24">-->
+<!--        <ACard title="阅览室利用率排行（近 7 天）" :loading="roomUsageLoading" size="small">-->
+<!--          <ATable-->
+<!--            :data-source="roomUsageList"-->
+<!--            :pagination="false"-->
+<!--            :row-key="(record: any) => record.roomId"-->
+<!--            size="small"-->
+<!--          >-->
+<!--            <ATableColumn key="roomName" title="阅览室" data-index="roomName" />-->
+<!--            <ATableColumn key="reservationCount" title="预约数" data-index="reservationCount" />-->
+<!--            <ATableColumn key="checkedInCount" title="签到数" data-index="checkedInCount" />-->
+<!--            <ATableColumn key="seatCount" title="可用座位数" data-index="seatCount" />-->
+<!--            <ATableColumn key="occupancyRate" title="占用率">-->
+<!--              <template #default="{ record }">{{ ((record.occupancyRate || 0) * 100).toFixed(1) }}%</template>-->
+<!--            </ATableColumn>-->
+<!--          </ATable>-->
+<!--        </ACard>-->
+<!--      </ACol>-->
+<!--    </ARow>-->
+
+<!--    &lt;!&ndash; 阅览室 x 时间段热力 + 违约/取消趋势 &ndash;&gt;-->
+<!--    <ARow :gutter="[16, 16]" class="mt-4">-->
+<!--      <ACol :span="24" :md="14">-->
+<!--        <ACard title="阅览室 × 时间段利用情况（近 7 天）" :loading="heatmapLoading" size="small">-->
+<!--          <ATable-->
+<!--            :data-source="heatList"-->
+<!--            :pagination="false"-->
+<!--            :row-key="(record: any) => `${record.roomId}-${record.timeSlot}`"-->
+<!--            size="small"-->
+<!--          >-->
+<!--            <ATableColumn key="roomName" title="阅览室" data-index="roomName" />-->
+<!--            <ATableColumn key="timeSlot" title="时间段">-->
+<!--              <template #default="{ record }">-->
+<!--                <span>-->
+<!--                  {{-->
+<!--                    record.timeSlot === 'MORNING'-->
+<!--                      ? '上午'-->
+<!--                      : record.timeSlot === 'AFTERNOON'-->
+<!--                        ? '下午'-->
+<!--                        : record.timeSlot === 'EVENING'-->
+<!--                          ? '晚上'-->
+<!--                          : record.timeSlot-->
+<!--                  }}-->
+<!--                </span>-->
+<!--              </template>-->
+<!--            </ATableColumn>-->
+<!--            <ATableColumn key="reservationCount" title="预约数" data-index="reservationCount" />-->
+<!--            <ATableColumn key="checkedInCount" title="签到数" data-index="checkedInCount" />-->
+<!--            <ATableColumn key="utilizationRate" title="利用率">-->
+<!--              <template #default="{ record }">{{ ((record.utilizationRate || 0) * 100).toFixed(1) }}%</template>-->
+<!--            </ATableColumn>-->
+<!--          </ATable>-->
+<!--        </ACard>-->
+<!--      </ACol>-->
+
+<!--      <ACol :span="24" :md="10">-->
+<!--        <ACard title="违约 / 取消趋势（近 30 天）" :loading="violationTrendLoading" size="small">-->
+<!--          <ATable-->
+<!--            :data-source="violationTrendList"-->
+<!--            :pagination="false"-->
+<!--            :row-key="(record: any) => record.date"-->
+<!--            size="small"-->
+<!--          >-->
+<!--            <ATableColumn key="date" title="日期" data-index="date" />-->
+<!--            <ATableColumn key="breachCount" title="违约次数" data-index="breachCount" />-->
+<!--            <ATableColumn key="cancelCount" title="取消次数" data-index="cancelCount" />-->
+<!--            <ATableColumn key="violationRate" title="违约率">-->
+<!--              <template #default="{ record }">{{ ((record.violationRate || 0) * 100).toFixed(1) }}%</template>-->
+<!--            </ATableColumn>-->
+<!--          </ATable>-->
+<!--        </ACard>-->
+<!--      </ACol>-->
+<!--    </ARow>-->
+
+<!--    &lt;!&ndash; 签到转化率 + 学院/班级统计 &ndash;&gt;-->
+<!--    <ARow :gutter="[16, 16]" class="mt-4">-->
+<!--      <ACol :span="24" :md="12">-->
+<!--        <ACard title="签到转化率（按时间段，近 7 天）" :loading="checkinTimeSlotLoading" size="small">-->
+<!--          <ATable-->
+<!--            :data-source="checkinByTimeSlotList"-->
+<!--            :pagination="false"-->
+<!--            :row-key="(record: any) => record.label"-->
+<!--            size="small"-->
+<!--          >-->
+<!--            <ATableColumn key="label" title="时间段" data-index="label" />-->
+<!--            <ATableColumn key="reservationCount" title="有效预约数" data-index="reservationCount" />-->
+<!--            <ATableColumn key="checkedInCount" title="签到数" data-index="checkedInCount" />-->
+<!--            <ATableColumn key="checkinRate" title="签到率">-->
+<!--              <template #default="{ record }">{{ ((record.checkinRate || 0) * 100).toFixed(1) }}%</template>-->
+<!--            </ATableColumn>-->
+<!--          </ATable>-->
+<!--        </ACard>-->
+
+<!--        <ACard title="签到转化率（按阅览室 TOP10，近 7 天）" :loading="checkinRoomLoading" size="small" class="mt-4">-->
+<!--          <ATable-->
+<!--            :data-source="checkinByRoomList.slice(0, 10)"-->
+<!--            :pagination="false"-->
+<!--            :row-key="(record: any) => record.label"-->
+<!--            size="small"-->
+<!--          >-->
+<!--            <ATableColumn key="label" title="阅览室" data-index="label" />-->
+<!--            <ATableColumn key="reservationCount" title="有效预约数" data-index="reservationCount" />-->
+<!--            <ATableColumn key="checkedInCount" title="签到数" data-index="checkedInCount" />-->
+<!--            <ATableColumn key="checkinRate" title="签到率">-->
+<!--              <template #default="{ record }">{{ ((record.checkinRate || 0) * 100).toFixed(1) }}%</template>-->
+<!--            </ATableColumn>-->
+<!--          </ATable>-->
+<!--        </ACard>-->
+<!--      </ACol>-->
+
+<!--      <ACol :span="24" :md="12">-->
+<!--        <ACard title="学院 / 班级维度统计（近 30 天）" :loading="deptClassLoading" size="small">-->
+<!--          <ATable-->
+<!--            :data-source="deptClassList"-->
+<!--            :pagination="false"-->
+<!--            :row-key="(record: any) => `${record.department || ''}-${record.className || ''}`"-->
+<!--            size="small"-->
+<!--          >-->
+<!--            <ATableColumn key="department" title="学院" data-index="department" />-->
+<!--            <ATableColumn key="className" title="班级" data-index="className" />-->
+<!--            <ATableColumn key="reservationCount" title="预约数" data-index="reservationCount" />-->
+<!--            <ATableColumn key="breachCount" title="违约次数" data-index="breachCount" />-->
+<!--            <ATableColumn key="violationRate" title="违约率">-->
+<!--              <template #default="{ record }">{{ ((record.violationRate || 0) * 100).toFixed(1) }}%</template>-->
+<!--            </ATableColumn>-->
+<!--          </ATable>-->
+<!--        </ACard>-->
+<!--      </ACol>-->
+<!--    </ARow>-->
+
+<!--    &lt;!&ndash; 座位使用分布 + 提前预约时长分布 &ndash;&gt;-->
+<!--    <ARow :gutter="[16, 16]" class="mt-4">-->
+<!--      <ACol :span="24" :md="14">-->
+<!--        <ACard title="座位使用分布（高频座位 TOP 20，近 30 天）" :loading="seatUsageLoading" size="small">-->
+<!--          <ATable-->
+<!--            :data-source="seatUsageList.slice(0, 20)"-->
+<!--            :pagination="false"-->
+<!--            :row-key="(record: any) => record.seatId"-->
+<!--            size="small"-->
+<!--          >-->
+<!--            <ATableColumn key="roomName" title="阅览室" data-index="roomName" />-->
+<!--            <ATableColumn key="seatName" title="座位" data-index="seatName" />-->
+<!--            <ATableColumn key="reservationCount" title="预约次数" data-index="reservationCount" />-->
+<!--          </ATable>-->
+<!--        </ACard>-->
+<!--      </ACol>-->
+
+<!--      <ACol :span="24" :md="10">-->
+<!--        <ACard title="提前预约时长分布（近 30 天）" :loading="leadTimeLoading" size="small">-->
+<!--          <ATable :data-source="leadTimeList" :pagination="false" :row-key="(record: any) => record.label" size="small">-->
+<!--            <ATableColumn key="label" title="提前时长" data-index="label" />-->
+<!--            <ATableColumn key="value" title="预约次数" data-index="value" />-->
+<!--          </ATable>-->
+<!--        </ACard>-->
+<!--      </ACol>-->
+<!--    </ARow>-->
   </div>
 </template>
 

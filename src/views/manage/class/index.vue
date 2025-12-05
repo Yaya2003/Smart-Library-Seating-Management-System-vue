@@ -1,8 +1,8 @@
 <script setup lang="tsx">
-import { ref, onMounted } from 'vue';
-import { Upload, Button, Popconfirm } from 'ant-design-vue';
+import { onMounted, ref } from 'vue';
+import { Button, Popconfirm, Upload } from 'ant-design-vue';
 import type { UploadProps } from 'ant-design-vue';
-import { fetchClassList, saveOrUpdateClass, deleteClass, importClass, fetchCollegeList } from '@/service/api';
+import { deleteClass, fetchClassList, fetchCollegeList, importClass, saveOrUpdateClass } from '@/service/api';
 import { useTable, useTableOperate, useTableScroll } from '@/hooks/common/table';
 
 const { tableWrapperRef, scrollConfig } = useTableScroll();
@@ -66,9 +66,13 @@ const {
       align: 'center',
       customRender: ({ record }) => (
         <div class="flex-center gap-8px">
-          <Button type="primary" ghost size="small" onClick={() => handleEdit(record)}>编辑</Button>
+          <Button type="primary" ghost size="small" onClick={() => handleEdit(record)}>
+            编辑
+          </Button>
           <Popconfirm title="确认删除?" onConfirm={() => handleDelete(record.classId)}>
-            <Button danger size="small">删除</Button>
+            <Button danger size="small">
+              删除
+            </Button>
           </Popconfirm>
         </div>
       )
@@ -189,12 +193,12 @@ onMounted(() => {
             v-model:value="formModel.collegeId"
             show-search
             :filter-option="false"
-            allowClear
+            allow-clear
             :options="collegeOptions"
             :loading="collegeLoading"
             placeholder="输入学院名称搜索"
             @search="loadColleges"
-            @dropdownVisibleChange="open => open && loadColleges()"
+            @dropdown-visible-change="open => open && loadColleges()"
           />
         </AFormItem>
         <AFormItem label="年级">

@@ -62,7 +62,13 @@ export function updateSeatStatus(id: number, status: number) {
   });
 }
 
-export function addFromLayout(data: { roomId: number; rowNo: number; colNo: number; type: 'seat' | 'desk'; name?: string }) {
+export function addFromLayout(data: {
+  roomId: number;
+  rowNo: number;
+  colNo: number;
+  type: 'seat' | 'desk';
+  name?: string;
+}) {
   return request<any>({
     url: '/room/seat/layout/add',
     method: 'post',
@@ -101,7 +107,11 @@ export function batchDeleteLayout(data: { roomId: number; positions: { rowNo: nu
   });
 }
 
-export function exportSeatQrZip(data: { roomId: number; baseUrl?: string; positions?: { rowNo: number; colNo: number }[] }) {
+export function exportSeatQrZip(data: {
+  roomId: number;
+  baseUrl?: string;
+  positions?: { rowNo: number; colNo: number }[];
+}) {
   return request<any>({
     url: '/room/seat/exportQrZip',
     method: 'post',

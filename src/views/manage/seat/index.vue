@@ -1,22 +1,22 @@
-﻿<script lang="ts" setup>
+<script lang="ts" setup>
 import type { SelectProps, SelectValue } from 'ant-design-vue';
 import { onActivated, onMounted, ref, watch } from 'vue';
 import { onBeforeRouteUpdate, useRoute } from 'vue-router';
 import type { Dayjs } from 'dayjs';
 import dayjs from 'dayjs';
-import { message, Modal, Tag } from 'ant-design-vue';
+import { Modal, Tag, message } from 'ant-design-vue';
 import { getFloors, getRoomsByReservation } from '@/service/api/room';
 import {
   addFromLayout,
   batchDeleteLayout,
   deleteSeat,
+  exportSeatQrZip,
   getSeatDetail,
   getSeatQrLink,
   listSeats,
+  refreshSeatQr,
   removeDeskFromLayout,
   removeSeatMark,
-  exportSeatQrZip,
-  refreshSeatQr,
   updateSeatStatus
 } from '@/service/api/seat';
 import { getAuthorization } from '@/service/request/shared';
@@ -202,7 +202,7 @@ function seatByPos(rowIndex: number, colIndex: number) {
 async function showSeatDetail(seatId: number) {
   const detail = await getSeatDetail(seatId);
   seatDetail.value = detail.data || {};
-  const qr = await getSeatQrLink(seatId, window.location.origin + '/seat-reservation');
+  const qr = await getSeatQrLink(seatId, `${window.location.origin}/seat-reservation`);
   qrInfo.value = {
     link: qr.data?.link,
     qrToken: qr.data?.qrToken,
@@ -425,7 +425,7 @@ async function handleExportQrZip() {
     },
     body: JSON.stringify({
       roomId: roomId.value,
-      baseUrl: window.location.origin + '/seat-reservation',
+      baseUrl: `${window.location.origin}/seat-reservation`,
       positions: exportPositions.value
     })
   });
@@ -476,165 +476,229 @@ watch(
 
 <template>
   <div class="manage-seat-page">
-    <ACard :bordered="false" :body-style="{ flex: 1, overflow: 'hidden' }" class="flex-col-stretch sm:flex-1-hidden card-wrapper">
-  <div class="table-container">
-    <div class="controls">
-      <AButton
-        type="primary"
-        ghost
-        size="small"
-        style="margin-right: 12px"
-        @click="toggleBulkMode"
-      >
-        {{ bulkMode ? '退出批量删除' : '批量删除' }}
-      </AButton>
-      <AButton
-        danger
-        size="small"
-        style="margin-right: 20px"
-        :disabled="!bulkMode || !selectedPositions.length"
-        @click="handleBatchDelete"
-      >
-        删除选中 ({{ selectedPositions.length }})
-      </AButton>
-      <AButton size="small" style="margin-right: 8px" type="dashed" @click="handleExportQrZip">
-        {{ exportMode ? '导出所选二维码' : '批量导出二维码' }}{{ exportPositions.length ? ` (${exportPositions.length})` : '' }}
-      </AButton>
-      <AButton
-        size="small"
-        type="default"
-        style="margin-right: 20px"
-        :disabled="!exportMode"
-        @click="exitExportMode"
-      >
-        退出导出
-      </AButton>
-      <!-- <label>日期：</label>
+    <ACard
+      :bordered="false"
+      :body-style="{ flex: 1, overflow: 'hidden' }"
+      class="flex-col-stretch sm:flex-1-hidden card-wrapper"
+    >
+      <div class="table-container">
+        <div class="controls">
+          <AButton type="primary" ghost size="small" style="margin-right: 12px" @click="toggleBulkMode">
+            {{ bulkMode ? '退出批量删除' : '批量删除' }}
+          </AButton>
+          <AButton
+            danger
+            size="small"
+            style="margin-right: 20px"
+            :disabled="!bulkMode || !selectedPositions.length"
+            @click="handleBatchDelete"
+          >
+            删除选中 ({{ selectedPositions.length }})
+          </AButton>
+          <AButton size="small" style="margin-right: 8px" type="dashed" @click="handleExportQrZip">
+            {{ exportMode ? '导出所选二维码' : '批量导出二维码'
+            }}{{ exportPositions.length ? ` (${exportPositions.length})` : '' }}
+          </AButton>
+          <AButton
+            size="small"
+            type="default"
+            style="margin-right: 20px"
+            :disabled="!exportMode"
+            @click="exitExportMode"
+          >
+            退出导出
+          </AButton>
+          <!--
+ <label>日期：</label>
       <ADatePicker v-model:value="date" size="small" style="width: auto; margin-right: 40px" @change="handleChangeTime" />
         <label>时间：</label>
         <ASelect v-model:value="time" size="small" style="width: auto; margin-right: 40px" @change="handleChangeDate">
           <ASelectOption value="上午">上午</ASelectOption>
           <ASelectOption value="下午">下午</ASelectOption>
           <ASelectOption value="晚上">晚上</ASelectOption>
-        </ASelect> -->
-        <label>楼层：</label>
-        <ASelect
-          v-model:value="floorValue"
-          style="width: 64px; margin-right: 40px"
-          size="small"
-          :options="floorOptions"
-          @change="handleChangeFloor"
-        />
-        <label>阅览室：</label>
-        <ASelect
-          v-model:value="roomValue"
-          size="small"
-          style="width: 144px; margin-right: 40px"
-          :options="roomOptions"
-          @change="handleChangeRoom"
-        />
+        </ASelect> 
+-->
+          <label>楼层：</label>
+          <ASelect
+            v-model:value="floorValue"
+            style="width: 64px; margin-right: 40px"
+            size="small"
+            :options="floorOptions"
+            @change="handleChangeFloor"
+          />
+          <label>阅览室：</label>
+          <ASelect
+            v-model:value="roomValue"
+            size="small"
+            style="width: 144px; margin-right: 40px"
+            :options="roomOptions"
+            @change="handleChangeRoom"
+          />
 
-        <label for="rows">行数：</label>
-        <AInputNumber
-          id="rows"
-          v-model:value="rows"
-          min="1"
-          max="500"
-          :disabled="true"
-          style="width: 60px; margin-right: 40px"
-          size="small"
-        />
-        <label for="cols">列数：</label>
-        <AInputNumber id="cols" v-model:value="cols" min="1" :disabled="true" max="500" style="width: 60px" size="small" />
-      </div>
+          <label for="rows">行数：</label>
+          <AInputNumber
+            id="rows"
+            v-model:value="rows"
+            min="1"
+            max="500"
+            :disabled="true"
+            style="width: 60px; margin-right: 40px"
+            size="small"
+          />
+          <label for="cols">列数：</label>
+          <AInputNumber
+            id="cols"
+            v-model:value="cols"
+            min="1"
+            :disabled="true"
+            max="500"
+            style="width: 60px"
+            size="small"
+          />
+        </div>
 
-      <div class="scrollable-table">
-        <table class="table">
-          <tbody>
-            <tr v-for="(row, rowIndex) in tableData" :key="'row-' + rowIndex">
-              <td
-                v-for="(cell, colIndex) in row"
-                :key="'col-' + colIndex"
-                class="cell"
-                :class="[{ occupied: cell !== 0 && cell !== -1, selected: isSelected(rowIndex, colIndex) }]"
-                :style="getCellStyle(cell, rowIndex, colIndex)"
-                @click="toggleSeat(rowIndex, colIndex, cell)"
-              >
-                <span>{{ displayIcon(rowIndex, colIndex, cell) }}</span>
-              </td>
-            </tr>
-          </tbody>
-        </table>
+        <div class="scrollable-table">
+          <table class="table">
+            <tbody>
+              <tr v-for="(row, rowIndex) in tableData" :key="'row-' + rowIndex">
+                <td
+                  v-for="(cell, colIndex) in row"
+                  :key="'col-' + colIndex"
+                  class="cell"
+                  :class="[{ occupied: cell !== 0 && cell !== -1, selected: isSelected(rowIndex, colIndex) }]"
+                  :style="getCellStyle(cell, rowIndex, colIndex)"
+                  @click="toggleSeat(rowIndex, colIndex, cell)"
+                >
+                  <span>{{ displayIcon(rowIndex, colIndex, cell) }}</span>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
       </div>
-    </div>
-  </ACard>
-  <AModal v-model:open="qrModalVisible" title="座位详情" :footer="null" width="420px" destroy-on-close>
-    <div class="detail-block">
-      <div><strong>座位：</strong>{{ seatDetail.name }}</div>
-      <div><strong>房间：</strong>{{ seatDetail.roomId }}</div>
-      <div><strong>行列：</strong>{{ seatDetail.rowNo }} / {{ seatDetail.colNo }}</div>
-      <div class="flex gap-8px items-center">
-        <strong>状态：</strong>
-        <Tag :color="seatStatus(seatDetail).color">{{ seatStatus(seatDetail).text }}</Tag>
-        <AButton size="small" @click="toggleSeatStatus">
-          {{ seatDetail.status === 1 ? '停用' : '启用' }}
+    </ACard>
+    <AModal v-model:open="qrModalVisible" title="座位详情" :footer="null" width="420px" destroy-on-close>
+      <div class="detail-block">
+        <div>
+          <strong>座位：</strong>
+          {{ seatDetail.name }}
+        </div>
+        <div>
+          <strong>房间：</strong>
+          {{ seatDetail.roomId }}
+        </div>
+        <div>
+          <strong>行列：</strong>
+          {{ seatDetail.rowNo }} / {{ seatDetail.colNo }}
+        </div>
+        <div class="flex items-center gap-8px">
+          <strong>状态：</strong>
+          <Tag :color="seatStatus(seatDetail).color">{{ seatStatus(seatDetail).text }}</Tag>
+          <AButton size="small" @click="toggleSeatStatus">
+            {{ seatDetail.status === 1 ? '停用' : '启用' }}
+          </AButton>
+        </div>
+        <div>
+          <strong>二维码token：</strong>
+          <span class="text-gray-500">{{ qrInfo.qrToken }}</span>
+        </div>
+        <div>
+          <strong>更新时间：</strong>
+          {{ qrInfo.qrUpdatedAt ? dayjs(qrInfo.qrUpdatedAt).format('YYYY-MM-DD HH:mm') : '-' }}
+        </div>
+      </div>
+      <div class="mt-12px flex-col items-center justify-center text-center">
+        <AQrcode v-if="qrInfo.link" ref="qrRef" :value="qrInfo.link" size="220" />
+        <div class="mt-8px break-all text-12px text-gray-500">链接：{{ qrInfo.link }}</div>
+        <div class="mt-12px flex justify-center gap-8px">
+          <AButton
+            size="small"
+            @click="() => navigator.clipboard.writeText(qrInfo.qrToken || '') && message.success('token已复制')"
+          >
+            复制 token
+          </AButton>
+          <AButton
+            size="small"
+            @click="() => navigator.clipboard.writeText(qrInfo.link || '') && message.success('链接已复制')"
+          >
+            复制链接
+          </AButton>
+          <AButton size="small" type="primary" @click="regenerateSeatQr">重新生成二维码</AButton>
+        </div>
+        <div class="mt-16px flex justify-end gap-8px">
+          <AButton danger type="primary" @click="confirmDeleteSeat">删除座位</AButton>
+        </div>
+      </div>
+    </AModal>
+
+    <AModal v-model:open="deskModalOpen" title="桌子信息" :footer="null" width="320px" destroy-on-close>
+      <p>当前位置为桌子，行列：{{ deskPos?.row ?? '-' }} / {{ deskPos?.col ?? '-' }}</p>
+      <div class="mt-16px flex justify-end gap-8px">
+        <AButton danger type="primary" @click="confirmDeleteDesk">删除桌子</AButton>
+      </div>
+    </AModal>
+    <AModal v-model:open="missingSeatModalOpen" title="座位缺失" :footer="null" width="360px" destroy-on-close>
+      <p>
+        该位置标记为座位但未生成二维码或记录缺失。行列：{{ missingSeatPos?.row ?? '-' }} /
+        {{ missingSeatPos?.col ?? '-' }}
+      </p>
+      <div class="mt-16px flex justify-end gap-8px">
+        <AButton
+          @click="
+            () => {
+              const r = missingSeatPos?.row;
+              const c = missingSeatPos?.col;
+              if (r != null && c != null) regenerateSeatAt(r, c);
+            }
+          "
+        >
+          生成座位
+        </AButton>
+        <AButton danger type="primary" @click="confirmRemoveSeatMark">删除座位</AButton>
+      </div>
+    </AModal>
+    <AModal
+      v-model:open="typeModalOpen"
+      title="选择新增类型"
+      :closable="true"
+      destroy-on-close
+      :footer="null"
+      @cancel="typeModalOpen = false"
+    >
+      <p>当前位置无座位记录，新增座位将自动生成二维码</p>
+      <div class="mt-16px flex justify-end gap-12px">
+        <AButton
+          @click="
+            () => {
+              if (pendingPos) {
+                const cell = tableData[pendingPos.row]?.[pendingPos.col];
+                addDeskAt(pendingPos.row, pendingPos.col, cell);
+              }
+              typeModalOpen = false;
+            }
+          "
+        >
+          新增桌子
+        </AButton>
+        <AButton
+          type="primary"
+          @click="
+            () => {
+              if (pendingPos) {
+                const cell = tableData[pendingPos.row]?.[pendingPos.col];
+                addSeatAt(pendingPos.row, pendingPos.col, cell);
+              }
+              typeModalOpen = false;
+            }
+          "
+        >
+          新增座位
         </AButton>
       </div>
-      <div><strong>二维码token：</strong><span class="text-gray-500">{{ qrInfo.qrToken }}</span></div>
-      <div><strong>更新时间：</strong>{{ qrInfo.qrUpdatedAt ? dayjs(qrInfo.qrUpdatedAt).format('YYYY-MM-DD HH:mm') : '-' }}</div>
-    </div>
-    <div class="flex-col items-center justify-center text-center mt-12px">
-      <AQrcode v-if="qrInfo.link" :value="qrInfo.link" ref="qrRef" size="220" />
-      <div class="mt-8px text-12px text-gray-500 break-all">链接：{{ qrInfo.link }}</div>
-      <div class="flex gap-8px justify-center mt-12px">
-        <AButton size="small" @click="() => navigator.clipboard.writeText(qrInfo.qrToken || '') && message.success('token已复制')">复制 token</AButton>
-        <AButton size="small" @click="() => navigator.clipboard.writeText(qrInfo.link || '') && message.success('链接已复制')">复制链接</AButton>
-        <AButton size="small" type="primary" @click="regenerateSeatQr">重新生成二维码</AButton>
-      </div>
-      <div class="flex gap-8px justify-end mt-16px">
-        <AButton danger type="primary" @click="confirmDeleteSeat">删除座位</AButton>
-      </div>
-    </div>
-  </AModal>
-
-  <AModal v-model:open="deskModalOpen" title="桌子信息" :footer="null" width="320px" destroy-on-close>
-    <p>当前位置为桌子，行列：{{ deskPos?.row ?? '-' }} / {{ deskPos?.col ?? '-' }}</p>
-    <div class="flex gap-8px justify-end mt-16px">
-      <AButton danger type="primary" @click="confirmDeleteDesk">删除桌子</AButton>
-    </div>
-  </AModal>
-  <AModal v-model:open="missingSeatModalOpen" title="座位缺失" :footer="null" width="360px" destroy-on-close>
-    <p>该位置标记为座位但未生成二维码或记录缺失。行列：{{ missingSeatPos?.row ?? '-' }} / {{ missingSeatPos?.col ?? '-' }}</p>
-    <div class="flex gap-8px justify-end mt-16px">
-      <AButton @click="() => { const r = missingSeatPos?.row; const c = missingSeatPos?.col; if (r != null && c != null) regenerateSeatAt(r, c); }">生成座位</AButton>
-      <AButton danger type="primary" @click="confirmRemoveSeatMark">删除座位</AButton>
-    </div>
-  </AModal>
-  <AModal
-    v-model:open="typeModalOpen"
-    title="选择新增类型"
-    :closable="true"
-    destroy-on-close
-    @cancel="typeModalOpen = false"
-    :footer="null"
-  >
-    <p>当前位置无座位记录，新增座位将自动生成二维码</p>
-    <div class="flex gap-12px justify-end mt-16px">
-      <AButton
-        @click="() => { if (pendingPos) { const cell = tableData[pendingPos.row]?.[pendingPos.col]; addDeskAt(pendingPos.row, pendingPos.col, cell); } typeModalOpen = false; }"
-      >
-        新增桌子
-      </AButton>
-      <AButton
-        type="primary"
-        @click="() => { if (pendingPos) { const cell = tableData[pendingPos.row]?.[pendingPos.col]; addSeatAt(pendingPos.row, pendingPos.col, cell); } typeModalOpen = false; }"
-      >
-        新增座位
-      </AButton>
-    </div>
-  </AModal>
-</div>
+    </AModal>
+  </div>
 </template>
+
 <style scoped>
 html,
 body,

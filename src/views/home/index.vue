@@ -35,8 +35,6 @@ const needChangePassword = authStore.userInfo.defaultPassword === true;
       <ACol :span="24" :lg="24">
         <ProjectNews />
       </ACol>
-
-
     </ARow>
   </ASpace>
 </template>

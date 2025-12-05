@@ -288,13 +288,13 @@ watch(
           v-model:value="model.collegeId"
           show-search
           :filter-option="false"
-          allowClear
+          allow-clear
           option-label-prop="label"
           :options="collegeOptions"
           :loading="collegeLoading"
           placeholder="输入学院名称搜索"
           @search="loadCollegeOptions"
-          @dropdownVisibleChange="handleCollegeOpen"
+          @dropdown-visible-change="handleCollegeOpen"
           @change="handleCollegeChange"
           @clear="handleCollegeClear"
         />
@@ -304,14 +304,14 @@ watch(
           v-model:value="model.classId"
           show-search
           :filter-option="false"
-          allowClear
+          allow-clear
           option-label-prop="label"
           :options="classOptions"
           :loading="classLoading"
           :not-found-content="model.collegeId ? '暂无相关班级' : '请选择学院后再搜索班级'"
           placeholder="输入班级名称搜索"
           @search="handleClassSearch"
-          @dropdownVisibleChange="handleClassOpen"
+          @dropdown-visible-change="handleClassOpen"
           @change="handleClassChange"
         />
       </AFormItem>

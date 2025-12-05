@@ -106,7 +106,9 @@ export function batchUpdateReservationStatus(data: { ids: number[]; status: stri
   });
 }
 
-export function batchSaveReservationAdmin(data: { reservations: { seatId: number; date: string; timeSlot: string }[] }) {
+export function batchSaveReservationAdmin(data: {
+  reservations: { seatId: number; date: string; timeSlot: string }[];
+}) {
   return request<any>({
     url: '/reservation/admin/batchSave',
     method: 'post',

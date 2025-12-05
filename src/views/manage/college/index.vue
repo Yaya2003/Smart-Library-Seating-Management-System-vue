@@ -1,8 +1,8 @@
 <script setup lang="tsx">
 import { ref } from 'vue';
-import { Upload, Button, Popconfirm } from 'ant-design-vue';
+import { Button, Popconfirm, Upload } from 'ant-design-vue';
 import type { UploadProps } from 'ant-design-vue';
-import { fetchCollegeList, saveOrUpdateCollege, deleteCollege, importCollege } from '@/service/api';
+import { deleteCollege, fetchCollegeList, importCollege, saveOrUpdateCollege } from '@/service/api';
 import { useTable, useTableOperate, useTableScroll } from '@/hooks/common/table';
 
 const { tableWrapperRef, scrollConfig } = useTableScroll();
@@ -35,9 +35,13 @@ const {
       align: 'center',
       customRender: ({ record }) => (
         <div class="flex-center gap-8px">
-          <Button type="primary" ghost size="small" onClick={() => handleEdit(record)}>编辑</Button>
+          <Button type="primary" ghost size="small" onClick={() => handleEdit(record)}>
+            编辑
+          </Button>
           <Popconfirm title="确认删除?" onConfirm={() => handleDelete(record.collegeId)}>
-            <Button danger size="small">删除</Button>
+            <Button danger size="small">
+              删除
+            </Button>
           </Popconfirm>
         </div>
       )

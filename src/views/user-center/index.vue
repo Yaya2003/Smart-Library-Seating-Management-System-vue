@@ -172,7 +172,7 @@ const registerFaceInfo = () => {
       cancel-text="关闭"
       @ok="savePassword"
     >
-      <div class="mb-8px text-12px text-red-500" v-if="authStore.userInfo.defaultPassword">
+      <div v-if="authStore.userInfo.defaultPassword" class="mb-8px text-12px text-red-500">
         当前仍为默认密码，请尽快修改密码后再进行预约操作。
       </div>
       <AForm :model="passwordForm">
@@ -188,8 +188,8 @@ const registerFaceInfo = () => {
       </AForm>
     </AModal>
 
-    <ACard title="安全设置" :loading="loading" v-if="false">
-      <div class="mb-8px text-12px text-red-500" v-if="authStore.userInfo.defaultPassword">
+    <ACard v-if="false" title="安全设置" :loading="loading">
+      <div v-if="authStore.userInfo.defaultPassword" class="mb-8px text-12px text-red-500">
         当前仍为默认密码，请尽快修改密码后再进行预约操作。
       </div>
       <AForm :model="passwordForm" style="max-width: 400px">
