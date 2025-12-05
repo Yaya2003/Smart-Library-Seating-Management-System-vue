@@ -23,7 +23,7 @@ interface FormModel {
 const model: FormModel = reactive({
   userId: 123123,
   userName: 'super',
-  password: '123123'
+  password: '123456'
 });
 
 const rules = computed<Record<keyof FormModel, App.Global.FormRule[]>>(() => {
@@ -73,9 +73,9 @@ async function handleSubmit() {
           {{ $t(loginModuleRecord['code-login']) }}
         </AButton>
         <div class="w-12px"></div>
-        <AButton class="h-34px flex-1" block @click="toggleLoginModule('register')">
-          {{ $t(loginModuleRecord.register) }}
-        </AButton>
+<!--        <AButton class="h-34px flex-1" block @click="toggleLoginModule('register')">-->
+<!--          {{ $t(loginModuleRecord.register) }}-->
+<!--        </AButton>-->
       </div>
     </ASpace>
   </AForm>

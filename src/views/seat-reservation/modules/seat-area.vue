@@ -43,6 +43,12 @@ const reconnectTimer = ref<number>();
 const wsBase = resolveWsBase();
 const dateKey = computed(() => date.value.format('YYYY-MM-DD'));
 
+// 添加缩放相关变量
+const seatTableScale = ref(1);
+const isMobileZooming = ref(false);
+const mobileStartDistance = ref(0);
+const mobileStartScale = ref(1);
+
 const timeSlotOptions = [
   { label: '上午 08:00-12:00', value: 'MORNING', end: '12:00' },
   { label: '下午 12:30-17:30', value: 'AFTERNOON', end: '17:30' },
@@ -105,6 +111,8 @@ async function reloadRoomsAndSeats() {
   try {
     await loadRooms();
     await loadSeats();
+    // 重置缩放
+    resetSeatZoom();
   } finally {
     seatLoading.value = false;
   }
@@ -308,7 +316,7 @@ function displayIcon(rowIndex: number, colIndex: number, cell: number) {
 
   // ② 当前用户已经预约成功（cell = 3）
   if (cell === 3) {
-    return ''; // 真实预约成功后，不显示图标，只显示“➡ 我的预约”
+    return ''; // 真实预约成功后，不显示图标，只显示"➡ 我的预约"
   }
 
   // ③ 别人已预约（cell = 1）
@@ -368,7 +376,7 @@ function toggleCell(rowIndex: number, colIndex: number, cell: number) {
   selectedSeats.value.push(seat);
 }
 
-// === 这里改成“支持批量预约” ===
+// === 这里改成"支持批量预约" ===
 async function handleReserve() {
   if (!selectedSeats.value.length) {
     message.error('请先点击选择座位');
@@ -413,7 +421,7 @@ async function handleReserve() {
         message.success('预约成功');
       }
 
-      // 立即标记这些座位为“我的预约”，不用等待刷新/推送
+      // 立即标记这些座位为"我的预约"，不用等待刷新/推送
       tableData.value = tableData.value.map((r, ri) =>
         r.map((cell, ci) => (seatsToLock.find(s => s.rowNo === ri && s.colNo === ci) ? 3 : cell))
       );
@@ -426,11 +434,88 @@ async function handleReserve() {
 
       selectedSeats.value = [];
       await loadActive();
-      // 统一走 reloadRoomsAndSeats：先房间再座位，最后由 syncMyReservedSeats 把“我的预约”标记为 3
+      // 统一走 reloadRoomsAndSeats：先房间再座位，最后由 syncMyReservedSeats 把"我的预约"标记为 3
       await reloadRoomsAndSeats();
     }
   });
 }
+
+// 添加移动端缩放相关函数
+function resetSeatZoom() {
+  seatTableScale.value = 1;
+}
+
+function handleSeatTouchStart(e: TouchEvent) {
+  if (e.touches.length === 2) {
+    // 双指开始缩放
+    isMobileZooming.value = true;
+
+    const touch1 = e.touches[0];
+    const touch2 = e.touches[1];
+
+    mobileStartDistance.value = Math.sqrt(
+      Math.pow(touch2.clientX - touch1.clientX, 2) +
+      Math.pow(touch2.clientY - touch1.clientY, 2)
+    );
+    mobileStartScale.value = seatTableScale.value;
+
+    e.preventDefault();
+  }
+}
+
+function handleSeatTouchMove(e: TouchEvent) {
+  if (isMobileZooming.value && e.touches.length === 2) {
+    // 双指缩放
+    const touch1 = e.touches[0];
+    const touch2 = e.touches[1];
+
+    const currentDistance = Math.sqrt(
+      Math.pow(touch2.clientX - touch1.clientX, 2) +
+      Math.pow(touch2.clientY - touch1.clientY, 2)
+    );
+
+    if (mobileStartDistance.value > 0) {
+      const scale = (currentDistance / mobileStartDistance.value) * mobileStartScale.value;
+      // 限制缩放范围在0.8到2倍之间
+      seatTableScale.value = Math.max(0.8, Math.min(2, scale));
+    }
+
+    e.preventDefault();
+  }
+}
+
+function handleSeatTouchEnd(e: TouchEvent) {
+  isMobileZooming.value = false;
+}
+
+function handleSeatWheel(e: WheelEvent) {
+  // 电脑端滚轮缩放（可选功能）
+  if (e.ctrlKey || e.metaKey) {
+    e.preventDefault();
+    const delta = e.deltaY > 0 ? -0.1 : 0.1;
+    seatTableScale.value = Math.max(0.8, Math.min(2, seatTableScale.value + delta));
+  }
+}
+
+function handleSeatDoubleClick() {
+  // 双击重置缩放
+  resetSeatZoom();
+}
+
+// 计算座位表格样式
+const seatTableStyle = computed(() => {
+  // 只在移动端应用缩放，电脑端保持不变
+  const isMobile = window.innerWidth < 768;
+  if (isMobile && seatTableScale.value !== 1) {
+    return {
+      transform: `scale(${seatTableScale.value})`,
+      transformOrigin: 'center center',
+      transition: isMobileZooming.value ? 'none' : 'transform 0.1s ease',
+      minWidth: 'fit-content'
+    };
+  }
+  return {};
+});
 
 onMounted(() => {
   updateDefaultTimeSlot();
@@ -512,8 +597,8 @@ onBeforeUnmount(() => {
       />
       <AButton type="primary" :disabled="!canReserve" @click="handleReserve">预约</AButton>
       <span v-if="!canReserve" class="ml-8px text-12px text-red-500">
-        <template v-if="needChangePassword">当前为默认密码，请先前往“学生中心”修改密码</template>
-        <template v-else-if="needRegisterFace">人脸信息未注册，请先在“学生中心”完成人脸注册</template>
+        <template v-if="needChangePassword">当前为默认密码，请先前往"学生中心"修改密码</template>
+        <template v-else-if="needRegisterFace">人脸信息未注册，请先在"学生中心"完成人脸注册</template>
         <template v-else>已存在活跃预约，无法重复预约</template>
       </span>
       <span class="ml-12px text-12px text-gray-500">当前违约次数：{{ violationCount }}</span>
@@ -521,30 +606,46 @@ onBeforeUnmount(() => {
 
     <div v-if="seatLoading" class="py-32px text-center text-gray-500">座位加载中...</div>
 
-    <div v-else-if="tableData.length" class="scrollable-table">
-      <table class="table">
-        <tbody>
-          <tr v-for="(row, rowIndex) in tableData" :key="'row-' + rowIndex">
-            <td
-              v-for="(cell, colIndex) in row"
-              :key="'col-' + colIndex"
-              class="cell"
-              :class="[{ occupied: cell !== 0 && cell !== -1 }]"
-              :style="getCellStyle(cell, rowIndex, colIndex)"
-              @click="toggleCell(rowIndex, colIndex, cell)"
-            >
-              <div class="seat-box">
-                <span class="seat-icon">
-                  {{ displayIcon(rowIndex, colIndex, cell) }}
-                </span>
+    <div v-else-if="tableData.length" class="seat-table-container">
+      <!-- 移动端缩放提示（只在移动端显示） -->
+      <div v-if="seatTableScale !== 1" class="mobile-zoom-hint">
+        <small>缩放: {{ Math.round(seatTableScale * 100) }}%</small>
+        <AButton size="small" type="link" @click="resetSeatZoom">重置</AButton>
+      </div>
 
-                <!-- 预约成功显示文字标记 -->
-                <div v-if="cell === 3" class="my-tag">➡</div>
-              </div>
-            </td>
-          </tr>
-        </tbody>
-      </table>
+      <div
+        class="scrollable-table"
+        @touchstart="handleSeatTouchStart"
+        @touchmove="handleSeatTouchMove"
+        @touchend="handleSeatTouchEnd"
+        @wheel="handleSeatWheel"
+        @dblclick="handleSeatDoubleClick">
+        <div class="table-wrapper">
+          <table class="table" :style="seatTableStyle">
+            <tbody>
+            <tr v-for="(row, rowIndex) in tableData" :key="'row-' + rowIndex">
+              <td
+                v-for="(cell, colIndex) in row"
+                :key="'col-' + colIndex"
+                class="cell"
+                :class="[{ occupied: cell !== 0 && cell !== -1 }]"
+                :style="getCellStyle(cell, rowIndex, colIndex)"
+                @click="toggleCell(rowIndex, colIndex, cell)"
+              >
+                <div class="seat-box">
+                    <span class="seat-icon">
+                      {{ displayIcon(rowIndex, colIndex, cell) }}
+                    </span>
+
+                  <!-- 预约成功显示文字标记 -->
+                  <div v-if="cell === 3" class="my-tag">➡</div>
+                </div>
+              </td>
+            </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
     </div>
 
     <div v-else class="py-32px text-center text-gray-500">暂无座位数据</div>
@@ -610,15 +711,46 @@ onBeforeUnmount(() => {
   background: #e6f4ff;
   border-color: #91caff;
 }
+
+/* 座位表格容器 */
+.seat-table-container {
+  position: relative;
+}
+
+/* 移动端缩放提示 */
+.mobile-zoom-hint {
+  display: none;
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 10;
+  background: rgba(255, 255, 255, 0.9);
+  padding: 4px 8px;
+  border-radius: 4px;
+  font-size: 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+}
+
 .scrollable-table {
   width: 100%;
   overflow: auto;
 }
+
+.table-wrapper {
+  display: flex;
+  justify-content: center;
+  min-height: 200px;
+}
+
 .table {
   border-collapse: collapse;
-  width: 100%;
+  width: auto;
   table-layout: fixed;
 }
+
 .table td {
   width: 40px;
   height: 40px;
@@ -627,13 +759,67 @@ onBeforeUnmount(() => {
   cursor: pointer;
   font-size: 18px;
 }
+
 .cell.selected {
   background-color: #e6f4ff;
 }
+
 .cell.occupied {
   background-color: #f0f0f0;
 }
+
 .table td:hover {
   background-color: #e0e0e0;
+}
+
+/* 移动端样式 */
+@media (max-width: 767px) {
+  .mobile-zoom-hint {
+    display: flex;
+  }
+
+  .scrollable-table {
+    overflow: auto;
+    touch-action: pan-x pan-y;
+    -webkit-overflow-scrolling: touch;
+    padding: 20px 0;
+  }
+
+  .table-wrapper {
+    justify-content: flex-start;
+    padding: 20px;
+    min-height: 300px;
+  }
+
+  .table {
+    transform-origin: 0 0;
+  }
+
+  /* 确保表格在缩放时保持布局 */
+  .table td {
+    min-width: 40px;
+    min-height: 40px;
+    box-sizing: border-box;
+  }
+}
+
+/* 电脑端样式 */
+@media (min-width: 768px) {
+  .mobile-zoom-hint {
+    display: none !important;
+  }
+
+  .scrollable-table {
+    overflow: auto;
+  }
+
+  .table-wrapper {
+    justify-content: center;
+  }
+
+  /* 电脑端禁用缩放效果 */
+  .table {
+    transform: none !important;
+  }
 }
 </style>

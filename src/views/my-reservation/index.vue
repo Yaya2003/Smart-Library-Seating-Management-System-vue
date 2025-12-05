@@ -1,5 +1,5 @@
 <script lang="ts" setup>
-import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
+import { nextTick, onBeforeUnmount, onMounted, ref, computed } from 'vue';
 import { Modal, Tag, message } from 'ant-design-vue';
 import dayjs from 'dayjs';
 import type { IScannerControls } from '@zxing/browser';
@@ -659,47 +659,166 @@ onBeforeUnmount(() => {
         当前违约次数：{{ violationCount }}（达到 3 次将封禁 7 天，请按时签到）
       </div>
 
-      <ATable
-        :data-source="groupedList"
-        :loading="loading"
-        :row-key="(record: any) => record.reservationId || record.id"
-        :pagination="pagination"
-        :scroll="{ x: 'max-content', y: 360 }"
-        @change="handleTableChange"
-      >
-        <ATableColumn title="日期" data-index="date" />
-        <ATableColumn title="时间段" data-index="timeSlot">
-          <template #default="{ text }">
-            {{ timeSlotLabel(text) }}
-          </template>
-        </ATableColumn>
-        <ATableColumn title="阅览室" data-index="roomName" />
-        <ATableColumn title="座位" data-index="seatName" />
-        <ATableColumn title="状态" data-index="status">
-          <template #default="{ text }">
-            <Tag :color="statusTag(text).color">{{ statusTag(text).text }}</Tag>
-          </template>
-        </ATableColumn>
-        <ATableColumn title="创建时间" data-index="createAt">
-          <template #default="{ text }">
-            {{ formatDate(text) }}
-          </template>
-        </ATableColumn>
-        <ATableColumn title="操作">
-          <template #default="{ record }">
-            <template v-if="record.status === 'PENDING'">
-              <a style="margin-right: 12px" @click="openCheckin(record)">扫码签到</a>
-              <a v-if="canCancel(record)" @click="handleCancel(record)">取消</a>
-              <span v-else style="color: #999">距开始不足 30 分钟，无法取消</span>
-            </template>
+      <div class="mobile-only mb-16px">
+        <div v-for="record in groupedList" :key="record.reservationId || record.id" class="mobile-card">
+          <div class="card-row">
+            <span class="card-label">日期</span>
+            <span class="card-value">{{ record.date }}</span>
+          </div>
+          <div class="card-row">
+            <span class="card-label">时间段</span>
+            <span class="card-value">{{ timeSlotLabel(record.timeSlot) }}</span>
+          </div>
+          <div class="card-row">
+            <span class="card-label">阅览室</span>
+            <span class="card-value">{{ record.roomName }}</span>
+          </div>
+          <div class="card-row">
+            <span class="card-label">座位</span>
+            <span class="card-value">{{ record.seatName }}</span>
+          </div>
+          <div class="card-row">
+            <span class="card-label">状态</span>
+            <span class="card-value">
+              <Tag :color="statusTag(record.status).color" size="small">
+                {{ statusTag(record.status).text }}
+              </Tag>
+            </span>
+          </div>
+          <div class="card-row">
+            <span class="card-label">创建时间</span>
+            <span class="card-value">{{ formatDate(record.createAt) }}</span>
+          </div>
+          <div class="card-row actions">
+            <span class="card-label">操作</span>
+            <div class="action-buttons">
+              <template v-if="record.status === 'PENDING'">
+                <AButton
+                  size="small"
+                  type="primary"
+                  @click="openCheckin(record)"
+                  class="action-btn mobile-btn"
+                  block
+                >
+                  扫码签到
+                </AButton>
 
-            <span v-else-if="record.status === 'BREACH'" style="color: #faad14">已违约</span>
-            <span v-else-if="record.status === 'RELEASED'" style="color: #999">已释放</span>
-            <span v-else-if="record.status === 'CANCELLED'" style="color: #999">已取消</span>
-            <span v-else>-</span>
-          </template>
-        </ATableColumn>
-      </ATable>
+                <AButton
+                  v-if="canCancel(record)"
+                  size="small"
+                  type="default"
+                  danger
+                  @click="handleCancel(record)"
+                  class="action-btn mobile-btn"
+                  block
+                >
+                  取消预约
+                </AButton>
+
+                <div v-else class="cancel-hint mobile-hint">
+                  距开始不足30分钟，无法取消
+                </div>
+              </template>
+
+              <div v-else-if="record.status === 'BREACH'" class="status-text mobile-status breach">
+                已违约
+              </div>
+              <div v-else-if="record.status === 'RELEASED'" class="status-text mobile-status released">
+                已释放
+              </div>
+              <div v-else-if="record.status === 'CANCELLED'" class="status-text mobile-status cancelled">
+                已取消
+              </div>
+              <div v-else class="status-text mobile-status">-</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="mobile-pagination">
+          <APagination
+            v-model:current="pagination.current"
+            v-model:pageSize="pagination.pageSize"
+            :total="pagination.total"
+            :show-size-changer="true"
+            :show-quick-jumper="false"
+            size="small"
+            simple
+            @change="handleTableChange"
+          />
+        </div>
+      </div>
+
+      <div class="desktop-only">
+        <ATable
+          :data-source="groupedList"
+          :loading="loading"
+          :row-key="(record: any) => record.reservationId || record.id"
+          :pagination="pagination"
+          :scroll="{ x: 'max-content', y: 360 }"
+          @change="handleTableChange"
+        >
+          <ATableColumn title="日期" data-index="date" />
+          <ATableColumn title="时间段" data-index="timeSlot">
+            <template #default="{ text }">
+              {{ timeSlotLabel(text) }}
+            </template>
+          </ATableColumn>
+          <ATableColumn title="阅览室" data-index="roomName" />
+          <ATableColumn title="座位" data-index="seatName" />
+          <ATableColumn title="状态" data-index="status">
+            <template #default="{ text }">
+              <Tag :color="statusTag(text).color">{{ statusTag(text).text }}</Tag>
+            </template>
+          </ATableColumn>
+          <ATableColumn title="创建时间" data-index="createAt">
+            <template #default="{ text }">
+              {{ formatDate(text) }}
+            </template>
+          </ATableColumn>
+          <ATableColumn title="操作" width="160px">
+            <template #default="{ record }">
+              <div class="action-buttons">
+                <template v-if="record.status === 'PENDING'">
+                  <AButton
+                    size="small"
+                    type="link"
+                    @click="openCheckin(record)"
+                    class="action-btn desktop-btn"
+                  >
+                    扫码签到
+                  </AButton>
+
+                  <AButton
+                    v-if="canCancel(record)"
+                    size="small"
+                    type="link"
+                    danger
+                    @click="handleCancel(record)"
+                    class="action-btn desktop-btn"
+                  >
+                    取消
+                  </AButton>
+
+                  <div v-else class="cancel-hint desktop-hint">
+                    距开始不足30分钟
+                  </div>
+                </template>
+
+                <div v-else-if="record.status === 'BREACH'" class="status-text desktop-status breach">
+                  已违约
+                </div>
+                <div v-else-if="record.status === 'RELEASED'" class="status-text desktop-status released">
+                  已释放
+                </div>
+                <div v-else-if="record.status === 'CANCELLED'" class="status-text desktop-status cancelled">
+                  已取消
+                </div>
+                <div v-else class="status-text desktop-status">-</div>
+              </div>
+            </template>
+          </ATableColumn>
+        </ATable>
+      </div>
     </ACard>
 
     <AModal
@@ -711,6 +830,7 @@ onBeforeUnmount(() => {
       :mask-closable="false"
       @ok="submitCheckin"
       @cancel="stopAllCameras"
+      class="checkin-modal"
     >
       <div>
         <div class="video-wrapper">
@@ -741,6 +861,7 @@ onBeforeUnmount(() => {
       :destroy-on-close="true"
       :mask-closable="false"
       @cancel="stopAllCameras"
+      class="face-modal"
     >
       <div class="video-wrapper">
         <video ref="faceVideoRef" autoplay playsinline muted class="video"></video>
@@ -767,5 +888,188 @@ onBeforeUnmount(() => {
   width: 100%;
   height: 100%;
   object-fit: cover;
+}
+
+/* 移动端卡片式布局 */
+.mobile-only {
+  display: none;
+}
+
+.mobile-card {
+  background: #fff;
+  border-radius: 12px;
+  padding: 16px;
+  margin-bottom: 12px;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.06);
+  border: 1px solid #f0f0f0;
+}
+
+.card-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 10px 0;
+  border-bottom: 1px solid #f5f5f5;
+}
+
+.card-row:last-child {
+  border-bottom: none;
+}
+
+.card-row.actions {
+  align-items: flex-start;
+}
+
+.card-label {
+  font-weight: 500;
+  color: #666;
+  min-width: 80px;
+  margin-right: 12px;
+  font-size: 14px;
+}
+
+.card-value {
+  flex: 1;
+  text-align: right;
+  font-size: 14px;
+  color: #333;
+}
+
+.action-buttons {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+}
+
+/* 移动端按钮样式 */
+.mobile-btn {
+  padding: 10px 16px;
+  height: auto;
+  min-height: 44px;
+  font-size: 15px;
+  border-radius: 8px;
+  text-align: center;
+  font-weight: 500;
+}
+
+.mobile-hint {
+  color: #999;
+  font-size: 13px;
+  padding: 8px 12px;
+  text-align: center;
+  background: #fafafa;
+  border-radius: 6px;
+  line-height: 1.4;
+}
+
+.mobile-status {
+  padding: 8px 12px;
+  font-size: 14px;
+  text-align: center;
+  border-radius: 6px;
+  background: #fafafa;
+}
+
+/* 桌面端按钮样式 */
+.desktop-btn {
+  padding: 4px 8px;
+  height: auto;
+  min-height: 32px;
+  font-size: 14px;
+  border-radius: 4px;
+  text-align: center;
+}
+
+.desktop-hint {
+  color: #999;
+  font-size: 12px;
+  padding: 4px 8px;
+  text-align: center;
+}
+
+.desktop-status {
+  color: #999;
+  padding: 4px 8px;
+  font-size: 14px;
+}
+
+/* 状态颜色 */
+.breach {
+  color: #faad14;
+}
+
+.released,
+.cancelled {
+  color: #999;
+}
+
+/* 移动端分页 */
+.mobile-pagination {
+  margin-top: 16px;
+  display: flex;
+  justify-content: center;
+  padding: 12px 0;
+}
+
+/* 模态框优化 */
+:deep(.checkin-modal .ant-modal-footer),
+:deep(.face-modal .ant-modal-footer) {
+  display: flex;
+  gap: 12px;
+  padding: 16px 24px;
+}
+
+:deep(.checkin-modal .ant-modal-footer .ant-btn),
+:deep(.face-modal .ant-modal-footer .ant-btn) {
+  flex: 1;
+  min-height: 44px;
+  font-size: 16px;
+  font-weight: 500;
+  border-radius: 8px;
+}
+
+/* 响应式设计 */
+@media (max-width: 768px) {
+  .mobile-only {
+    display: block;
+  }
+
+  .desktop-only {
+    display: none;
+  }
+
+  /* 模态框在移动端优化 */
+  :deep(.checkin-modal .ant-modal),
+  :deep(.face-modal .ant-modal) {
+    max-width: calc(100vw - 32px);
+    margin: 16px auto;
+  }
+
+  :deep(.checkin-modal .ant-modal-body),
+  :deep(.face-modal .ant-modal-body) {
+    padding: 20px;
+  }
+
+  :deep(.checkin-modal .ant-modal-footer),
+  :deep(.face-modal .ant-modal-footer) {
+    padding: 16px 20px;
+  }
+
+  :deep(.checkin-modal .ant-modal-footer .ant-btn),
+  :deep(.face-modal .ant-modal-footer .ant-btn) {
+    min-height: 48px;
+    font-size: 16px;
+  }
+}
+
+@media (min-width: 769px) {
+  .mobile-only {
+    display: none;
+  }
+
+  .desktop-only {
+    display: block;
+  }
 }
 </style>
