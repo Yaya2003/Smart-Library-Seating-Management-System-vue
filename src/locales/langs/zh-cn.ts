@@ -181,7 +181,7 @@ const local: App.I18n.Schema = {
     manage_seat: '座位管理',
     'seat-reservation': '座位预约',
     'my-reservation': '我的预约',
-    statistics: '数据统计',
+    statistics: '管理员首页',
     user_manage: '用户管理',
     user_manage_student: '学生管理',
     user_manage_teacher: '老师管理',

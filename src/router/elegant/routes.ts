@@ -59,7 +59,7 @@ export const generatedRoutes: GeneratedRoute[] = [
       i18nKey: 'route.statistics',
       icon: 'ant-design:bar-chart-outlined',
       order: 2,
-      roles: ['R_ADMIN']
+      roles: ['R_ADMIN', 'R_TEACHER', 'R_SUPER']
     }
   },
   {

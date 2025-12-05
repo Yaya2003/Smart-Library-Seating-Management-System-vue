@@ -274,14 +274,6 @@ function applySeatStatus(payload: any) {
         myReservedSeatIds.value.has(seatId);
   const isOccupied = payload.status === 'PENDING' || payload.status === 'CHECKED_IN';
 
-  // ==================================================
-  // 🚫 核心逻辑：本地记录的“我的预约”永远不能被 WS 覆盖
-  // ==================================================
-  // if (myReservedSeatIds.value.has(seatId)) {
-  //   tableData.value[row][column] = 3; // 保持“我的预约”
-  //   return;
-  // }
-
   // ========= 正常 seat 状态同步 =========
   const nextValue = isOccupied ? (isMineWS ? 3 : 1) : 0;
 
