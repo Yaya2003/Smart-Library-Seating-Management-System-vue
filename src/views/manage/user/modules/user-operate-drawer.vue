@@ -52,6 +52,7 @@ function createDefaultModel(): Model {
     email: '',
     roles: props.mode === 'teacher' ? ['R_ADMIN'] : props.mode === 'admin' ? ['R_SUPER'] : ['R_USER'],
     state: '1',
+    faceInfo: 0, // 默认未注册
     className: '',
     department: '',
     classId: null,
@@ -322,6 +323,12 @@ watch(
           :options="roleOptions"
           :placeholder="$t('page.manage.user.form.userRole')"
         />
+      </AFormItem>
+      <AFormItem label="人脸信息" name="faceInfo" v-if="operateType === 'edit'">
+        <ARadioGroup v-model:value="model.faceInfo">
+          <ARadio :value="0">未注册</ARadio>
+          <ARadio :value="1">已注册</ARadio>
+        </ARadioGroup>
       </AFormItem>
     </AForm>
     <template #footer>

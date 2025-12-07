@@ -40,10 +40,21 @@ const rules = computed<Record<RuleKey, App.Global.FormRule>>(() => {
 });
 
 async function reset() {
+  // 重置表单字段
   resetFields();
+
+  // 手动重置学院和班级相关的数据
+  model.value.collegeId = undefined;
+  model.value.department = undefined;
+  model.value.classId = undefined;
+  model.value.className = undefined;
+
+  // 清空下拉选项
+  collegeOptions.value = [];
+  classOptions.value = [];
+
   emit('reset');
-  emit('search');
-}
+  emit('search');}
 
 async function search() {
   await validate();
@@ -54,7 +65,10 @@ const stateOptions = ref([
   { label: '可用', value: '1' },
   { label: '禁用', value: '2' }
 ]);
-
+const faceInfoOptions = ref([
+  { label: '未注册', value: 0 },
+  { label: '已注册', value: 1 }
+]);
 const collegeOptions = ref<SelectProps['options']>([]);
 const classOptions = ref<SelectProps['options']>([]);
 const collegeLoading = ref(false);
@@ -255,6 +269,16 @@ const showClass = computed(() => props.mode === 'student');
               v-model:value="model.state"
               :placeholder="$t('page.manage.user.form.userStatus')"
               :options="stateOptions"
+              allow-clear
+            />
+          </AFormItem>
+        </ACol>
+        <ACol :span="24" :md="12" :lg="6">
+          <AFormItem label="人脸信息" name="faceInfo" class="m-0">
+            <ASelect
+              v-model:value="model.faceInfo"
+              placeholder="请选择人脸信息状态"
+              :options="faceInfoOptions"
               allow-clear
             />
           </AFormItem>

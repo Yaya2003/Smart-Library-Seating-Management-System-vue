@@ -150,7 +150,17 @@ const {
         dataIndex: 'faceInfo',
         title: '人脸信息',
         align: 'center',
-        width: 80
+        width: 100,
+        customRender: ({ record }) => {
+          if (record.faceInfo === null || record.faceInfo === undefined) return null;
+          const faceInfoMap: Record<number, { label: string; color: string }> = {
+            0: { label: '未注册', color: 'error' },
+            1: { label: '已注册', color: 'success' }
+          };
+          const info = faceInfoMap[record.faceInfo];
+          if (!info) return record.faceInfo;
+          return <Tag color={info.color}>{info.label}</Tag>;
+        }
       },
       {
         key: 'roles',
